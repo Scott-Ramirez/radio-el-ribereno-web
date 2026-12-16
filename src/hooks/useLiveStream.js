@@ -93,7 +93,7 @@ export function useLiveStream(
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/pwa-icon-512.png',
             sizes: '512x512',
             type: 'image/png',
           },

@@ -13,8 +13,10 @@ import {
   resolverProgramaActual,
 } from './lib/programacion';
 import { CATEGORIAS_FILTRO, ICONO_CATEGORIA } from './constants/categorias';
-import { formatearDuracion, useLiveStream } from './hooks/useLiveStream';
+import { useLiveStream } from './hooks/useLiveStream';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import LivePlayerBar from './components/LivePlayerBar';
+import RadioHeroPlayer from './components/RadioHeroPlayer';
 import AnuncioCard from './components/AnuncioCard';
 import AnunciosCarousel from './components/AnunciosCarousel';
 
@@ -23,12 +25,10 @@ const ImagenLightboxModal = lazy(
 );
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const AnunciateModal = lazy(() => import('./components/AnunciateModal'));
+const InstallPwaModal = lazy(() => import('./components/InstallPwaModal'));
 
 const STREAM_URL = import.meta.env.VITE_STREAM_URL;
 const ICECAST_STATUS_URL = import.meta.env.VITE_ICECAST_STATUS_URL;
-
-const STUDIO_HERO_IMAGE =
-  'https://lh3.googleusercontent.com/aida/ALJJyrAdn7UKmm9xVU7oSXcd_SJFhWZIX2HFZbIfnvz1jSo9LWIbDJhiMzFL0QP5gj_Sh3SewSCR7XdZVEdJT4QmIqTI2A7055b9YFQW6BWqbKaRh7jlmGV5NV3IJSCnCmnktUn3d5Ck83Cw5DIj4UcI_FzBt5jl209lXpbN67FcCEPGMDskA-LLUvdya8PB8gCaMQH6D4jZUGAAepCI0y9rcjixSWZ91Y9rW2WdngqVoVsHIRLABXfRx2MC4snx';
 
 function resolverVistaDesdeHash() {
   const hash = window.location.hash;
@@ -74,6 +74,15 @@ export default function App() {
   );
   const [adModalOpen, setAdModalOpen] = useState(false);
   const [lightboxAnuncio, setLightboxAnuncio] = useState(null);
+  const [ocultarBannerInstalar, setOcultarBannerInstalar] = useState(false);
+
+  const {
+    isInstalled: pwaInstalada,
+    isIOS,
+    showFallbackModal: installModalOpen,
+    closeFallbackModal: closeInstallModal,
+    triggerInstall,
+  } = usePwaInstall();
 
   // Sesión Supabase (Google OAuth + Email/Password)
   const [session, setSession] = useState(null);
@@ -351,20 +360,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => cambiarVista('en-vivo')}
-              className="flex items-center gap-2 cursor-pointer text-left min-w-0"
+              className="flex items-center gap-2.5 cursor-pointer text-left min-w-0"
             >
-              <span className="inline-flex shrink-0 items-center justify-center w-9 h-9 rounded-full bg-live-signal text-on-live-signal shadow-sm">
-                <span
-                  className="material-symbols-outlined"
-                  style={{
-                    fontSize: '20px',
-                    fontVariationSettings: "'FILL' 1",
-                  }}
-                  aria-hidden="true"
-                >
-                  radio
-                </span>
-              </span>
+              <img
+                src="/pwa-192x192.png"
+                alt="Logo Radioparlantes el Ribereño"
+                className="w-10 h-10 shrink-0 rounded-full object-contain bg-white/10 p-0.5 shadow-sm"
+              />
               <span className="font-mono text-mono-sm text-light-on-primary-container truncate">
                 <span className="sm:hidden">EL RIBEREÑO</span>
                 <span className="hidden sm:inline">
@@ -413,8 +415,27 @@ export default function App() {
               </button>
             </nav>
 
-            {/* Acciones derechas: Alertas Push + Anúnciate + Login Google / Admin */}
+            {/* Acciones derechas: Instalar App + Alertas Push + Anúnciate + Login Google / Admin */}
             <div className="flex items-center gap-1.5 sm:gap-gutter-sm shrink-0">
+              {!pwaInstalada && (
+                <button
+                  type="button"
+                  onClick={triggerInstall}
+                  title="Instalar aplicación en este dispositivo"
+                  aria-label="Instalar aplicación"
+                  className="inline-flex items-center justify-center gap-gutter-xs min-h-10 min-w-10 px-3 py-2 rounded-full bg-live-signal border border-white/25 text-on-live-signal hover:opacity-95 active:scale-95 transition-all font-label text-label-sm shadow-xs cursor-pointer"
+                >
+                  <span
+                    className="material-symbols-outlined"
+                    style={{ fontSize: '18px' }}
+                    aria-hidden="true"
+                  >
+                    install_mobile
+                  </span>
+                  <span className="hidden md:inline">Instalar App</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleActivarNotificaciones}
@@ -506,6 +527,45 @@ export default function App() {
             </div>
           </div>
 
+          {/* Franja rápida en celular para instalar la App sin esperar al navegador */}
+          {!pwaInstalada && !ocultarBannerInstalar && (
+            <div className="sm:hidden flex items-center justify-between gap-2.5 rounded-xl border border-white/25 bg-white/12 backdrop-blur-xs px-3 py-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="App El Ribereño"
+                  className="w-8 h-8 rounded-lg object-contain bg-white/15 p-0.5 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="font-label text-xs text-white truncate">
+                    Instala la App oficial
+                  </p>
+                  <p className="font-body text-[11px] text-light-on-primary-container truncate">
+                    Acceso directo sin abrir el navegador
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={triggerInstall}
+                  className="rounded-full bg-white px-3.5 py-1.5 font-label text-xs text-light-primary shadow-xs active:scale-95 transition-transform cursor-pointer"
+                >
+                  Instalar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOcultarBannerInstalar(true)}
+                  aria-label="Cerrar sugerencia de instalación"
+                  className="p-1 text-white/75 hover:text-white cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {pushBanner && (
             <div className="flex items-center justify-between gap-gutter-md rounded-md bg-light-surface-container-lowest px-gutter-md py-3 text-light-on-surface shadow-sm">
               <div className="flex items-center gap-gutter-sm font-body text-body-md">
@@ -528,150 +588,26 @@ export default function App() {
             </div>
           )}
 
-          {/* Contenido del Hero según la vista seleccionada */}
+          {/* Reproductor Principal con Disco de Vinilo (Celular vertical / Web horizontal) */}
           {vistaActiva === 'en-vivo' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center pt-1">
-              <div className="lg:col-span-7 flex flex-col gap-6 sm:gap-gutter-xl">
-                <div className="flex flex-col gap-gutter-sm">
-                  <div className="flex flex-wrap items-center gap-gutter-sm">
-                    {isLiveOnIcecast ? (
-                      <span
-                        role="status"
-                        className="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-live-signal text-on-live-signal"
-                      >
-                        <span className="w-2 h-2 rounded-full bg-on-live-signal animate-ping" />
-                        <span className="font-label text-label-sm">
-                          EN VIVO
-                        </span>
-                      </span>
-                    ) : (
-                      <span
-                        role="status"
-                        className="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-light-primary-container border border-light-on-primary/25 text-light-on-primary"
-                      >
-                        <span className="w-2 h-2 rounded-full bg-light-on-primary/70" />
-                        <span className="font-label text-label-sm">
-                          CABINA DIGITAL
-                        </span>
-                      </span>
-                    )}
-
-                    <span className="font-mono text-mono-sm text-light-on-primary-container tabular-nums">
-                      {isLiveOnIcecast
-                        ? typeof liveInfo.listeners === 'number'
-                          ? `${liveInfo.listeners} oyente${
-                              liveInfo.listeners === 1 ? '' : 's'
-                            } conectado${liveInfo.listeners === 1 ? '' : 's'}`
-                          : 'Transmisión activa desde cabina'
-                        : `${anunciosVigentes.length} anuncio${
-                            anunciosVigentes.length === 1 ? '' : 's'
-                          } activo${
-                            anunciosVigentes.length === 1 ? '' : 's'
-                          } hoy`}
-                    </span>
-                  </div>
-
-                  <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-primary text-balance">
-                    Radioparlantes el Ribereño
-                  </h1>
-                  <p className="font-body text-body-lg text-light-on-primary-container text-pretty max-w-prose">
-                    Música variada, saludos de la comunidad y perifoneo local en
-                    vivo desde nuestra cabina central.
-                  </p>
-                </div>
-
-                {/* Botón Circular Blanco Grande Play/Stop + Programa Dinámico */}
-                <div className="flex items-center gap-gutter-lg">
-                  <button
-                    type="button"
-                    onClick={togglePlayback}
-                    aria-label="Reproducir o pausar transmisión en vivo"
-                    aria-pressed={isPlaying}
-                    className="shrink-0 inline-flex items-center justify-center w-16 h-16 rounded-full bg-light-surface-container-lowest text-light-secondary hover:bg-light-secondary-container active:scale-95 transition-all shadow-lg cursor-pointer"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-8 h-8 animate-spin" />
-                    ) : (
-                      <span
-                        className="material-symbols-outlined"
-                        style={{
-                          fontSize: '32px',
-                          fontVariationSettings: "'FILL' 1",
-                        }}
-                      >
-                        {isPlaying ? 'stop' : 'play_arrow'}
-                      </span>
-                    )}
-                  </button>
-
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <div className="flex items-center gap-gutter-sm">
-                      <span className="font-label text-label-sm text-light-on-primary-container">
-                        {isPlaying
-                          ? 'ESCUCHANDO EN DIRECTO'
-                          : isLiveOnIcecast
-                            ? 'AL AIRE AHORA'
-                            : 'EN PROGRAMACIÓN'}
-                      </span>
-                      <div
-                        className={`flex items-end gap-1 h-3.5 ${
-                          isPlaying ? '' : 'eq-paused'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <span className="eq-bar w-1 h-full rounded-full bg-light-on-primary" />
-                        <span className="eq-bar w-1 h-full rounded-full bg-light-on-primary" />
-                        <span className="eq-bar w-1 h-full rounded-full bg-live-signal" />
-                        <span className="eq-bar w-1 h-full rounded-full bg-light-on-primary" />
-                      </div>
-                    </div>
-
-                    <h2
-                      id="hero-show-title"
-                      className="font-headline text-headline-md sm:text-headline-lg text-light-on-primary truncate"
-                    >
-                      {tituloProgramaMostrar}
-                    </h2>
-
-                    <span className="font-mono text-mono-sm text-light-on-primary-container tabular-nums truncate">
-                      {errorMsg
-                        ? errorMsg
-                        : isPlaying
-                          ? `${bloqueActual.horario} · ${formatearDuracion(
-                              elapsedSeconds
-                            )} en aire`
-                          : `${bloqueActual.horario} · Pulsa Play para sintonizar`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tarjeta Enmarcada de Cabina */}
-              <div className="hidden lg:flex lg:col-span-5 justify-end">
-                <div className="relative w-full max-w-sm rounded-lg overflow-hidden border-2 border-light-on-primary/80 bg-light-primary-container shadow-xl">
-                  <img
-                    src={STUDIO_HERO_IMAGE}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = '/studio-cover.svg';
-                    }}
-                    alt="Cabina en vivo de Radioparlantes el Ribereño"
-                    className="w-full aspect-[4/3] object-cover"
-                  />
-                  <div className="w-full bg-light-inverse-surface/90 text-light-inverse-on-surface px-gutter-lg py-gutter-md flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-inverse-primary">
-                      {bloqueActual.locutor || 'Cabina central'}
-                    </span>
-                    <span className="font-title text-title-md text-light-inverse-on-surface truncate">
-                      {tituloProgramaMostrar}
-                    </span>
-                    <span className="font-body text-body-md text-light-inverse-on-surface/80 truncate">
-                      {bloqueActual.subtitulo}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <RadioHeroPlayer
+              isPlaying={isPlaying}
+              isLoading={isLoading}
+              volumePct={volumePct}
+              elapsedSeconds={elapsedSeconds}
+              errorMsg={errorMsg}
+              isLiveOnIcecast={isLiveOnIcecast}
+              listenersCount={liveInfo.listeners}
+              tituloPrograma={tituloProgramaMostrar}
+              horarioPrograma={bloqueActual.horario}
+              locutorPrograma={bloqueActual.locutor}
+              pushSuscrito={pushSuscrito}
+              onTogglePlay={togglePlayback}
+              onToggleMute={toggleMute}
+              onChangeVolume={changeVolumePct}
+              onActivarAlertas={handleActivarNotificaciones}
+              onIrACartelera={() => cambiarVista('cartelera')}
+            />
           )}
 
           {/* Encabezado dedicado cuando el usuario entra a la vista aparte CARTELERA */}
@@ -1213,7 +1149,7 @@ export default function App() {
         toggleMute={toggleMute}
         programTitle={tituloProgramaMostrar}
         isLiveOnIcecast={isLiveOnIcecast}
-        studioCoverUrl={STUDIO_HERO_IMAGE}
+        studioCoverUrl="/pwa-192x192.png"
       />
 
       {/* Visor de Afiche a Pantalla Completa */}
@@ -1232,6 +1168,17 @@ export default function App() {
           <AnunciateModal
             open={adModalOpen}
             onClose={() => setAdModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Modal Guía de Instalación PWA (iOS / navegadores alternativos) */}
+      {installModalOpen && (
+        <Suspense fallback={null}>
+          <InstallPwaModal
+            open={installModalOpen}
+            isIOS={isIOS}
+            onClose={closeInstallModal}
           />
         </Suspense>
       )}

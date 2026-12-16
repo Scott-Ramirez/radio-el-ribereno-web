@@ -52,10 +52,10 @@ export default function LivePlayerBar({
             src={studioCoverUrl}
             onError={(e) => {
               e.currentTarget.onerror = null;
-              e.currentTarget.src = '/studio-cover.svg';
+              e.currentTarget.src = '/pwa-192x192.png';
             }}
-            alt="Portada de cabina"
-            className="w-10 h-10 rounded-sm object-cover shrink-0 border border-light-outline-variant bg-light-primary"
+            alt="Logo Radioparlantes el Ribereño"
+            className="w-10 h-10 rounded-full object-contain shrink-0 bg-white p-0.5 border border-light-outline-variant"
           />
 
           <div className="flex flex-col min-w-0 flex-1">
