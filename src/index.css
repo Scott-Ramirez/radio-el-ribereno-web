@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paleta Stitch — Radioparlantes el Ribereño */
+  --color-live-signal: #C62828;
+  --color-on-live-signal: #FFFFFF;
+
+  --color-light-primary: #0037B0;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #1D4ED8;
+  --color-light-on-primary-container: #EFF3FF;
+
+  --color-light-secondary: #B51A1E;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FFDAD6;
+  --color-light-on-secondary-container: #93000E;
+
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+
+  --color-light-background: #F7F9FB;
+  --color-light-on-background: #191C1E;
+  --color-light-surface: #F7F9FB;
+  --color-light-surface-dim: #D8DADC;
+  --color-light-surface-bright: #F7F9FB;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F2F4F6;
+  --color-light-surface-container: #ECEEF0;
+  --color-light-surface-container-high: #E6E8EA;
+  --color-light-surface-container-highest: #E0E3E5;
+  --color-light-on-surface: #191C1E;
+  --color-light-surface-variant: #E0E1F4;
+  --color-light-on-surface-variant: #434655;
+  --color-light-outline: #747686;
+  --color-light-outline-variant: #C4C5D7;
+  --color-light-inverse-surface: #2D3133;
+  --color-light-inverse-on-surface: #EFF1F3;
+  --color-light-inverse-primary: #B7C4FF;
+
+  /* Bordes */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+
+  /* Espaciados semánticos */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  /* Familias tipográficas */
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-headline: "Outfit", system-ui, sans-serif;
+  --font-title: "Outfit", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-label: "Inter", system-ui, sans-serif;
+  --font-mono: "Space Mono", monospace;
+
+  /* Escala tipográfica */
+  --text-display-lg: 44px;
+  --text-display-lg--line-height: 50px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 34px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 22px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-md: 18px;
+  --text-title-md--line-height: 24px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--letter-spacing: 0.4px;
+  --text-mono-md--font-weight: 700;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0.4px;
+  --text-mono-sm--font-weight: 400;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+.safe-top {
+  padding-top: max(1.25rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+@keyframes eqPulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar {
+  transform-origin: bottom;
+  animation: eqPulse 0.9s ease-in-out infinite;
+}
+.eq-bar:nth-child(2) {
+  animation-delay: 0.15s;
+  animation-duration: 0.75s;
+}
+.eq-bar:nth-child(3) {
+  animation-delay: 0.3s;
+  animation-duration: 1.05s;
+}
+.eq-bar:nth-child(4) {
+  animation-delay: 0.45s;
+  animation-duration: 0.8s;
+}
+.eq-paused .eq-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.25);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

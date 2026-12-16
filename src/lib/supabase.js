@@ -1,0 +1,180 @@
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.warn(
+    '[Radio El Ribereño] Faltan VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY en las variables de entorno.'
+  );
+}
+
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabaseAnonKey || 'placeholder-anon-key'
+);
+
+/**
+ * Inicia el flujo OAuth con Google mediante Supabase Auth.
+ * Si `volverAAdmin` es true, recuerda regresar a la vista `#admin` tras el callback.
+ */
+export async function iniciarSesionConGoogle({ volverAAdmin = false } = {}) {
+  if (typeof window !== 'undefined' && volverAAdmin) {
+    window.sessionStorage.setItem('ribereno_post_oauth', 'admin');
+  }
+
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : undefined;
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      queryParams: {
+        prompt: 'select_account',
+      },
+    },
+  });
+
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+/**
+ * Convierte la clave pública VAPID en formato URL-safe Base64 a un Uint8Array
+ * requerido por PushManager.subscribe().
+ */
+export function urlBase64ToUint8Array(base64String) {
+  const cleanString = base64String.trim();
+  const padding = '='.repeat((4 - (cleanString.length % 4)) % 4);
+  const base64 = (cleanString + padding).replace(/-/g, '+').replace(/_/g, '/');
+
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+/**
+ * Verifica si el navegador actual ya tiene una suscripción Web Push activa.
+ */
+export async function verificarSuscripcionExistente() {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !('Notification' in window)
+  ) {
+    return { soportado: false, suscrito: false, permiso: 'unsupported' };
+  }
+
+  if (Notification.permission !== 'granted') {
+    return {
+      soportado: true,
+      suscrito: false,
+      permiso: Notification.permission,
+    };
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      return { soportado: true, suscrito: false, permiso: 'granted' };
+    }
+    const sub = await registration.pushManager.getSubscription();
+    return {
+      soportado: true,
+      suscrito: Boolean(sub),
+      permiso: Notification.permission,
+    };
+  } catch {
+    return {
+      soportado: true,
+      suscrito: false,
+      permiso: Notification.permission,
+    };
+  }
+}
+
+/**
+ * Solicita permiso de notificaciones al usuario, suscribe el Service Worker
+ * usando VITE_VAPID_PUBLIC_KEY y registra la suscripción en `suscripciones_push`.
+ */
+export async function suscribirNotificacionesPush() {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !('Notification' in window)
+  ) {
+    throw new Error(
+      'Tu navegador no soporta notificaciones Web Push. En iPhone/iPad primero instala la app en Inicio.'
+    );
+  }
+
+  const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
+  if (!vapidPublicKey || vapidPublicKey.includes('PEGA_AQUI')) {
+    throw new Error(
+      'Falta configurar VITE_VAPID_PUBLIC_KEY en las variables de entorno.'
+    );
+  }
+
+  const permiso = await Notification.requestPermission();
+  if (permiso !== 'granted') {
+    throw new Error(
+      'Permiso de notificaciones denegado. Habilítalo desde el candado de la barra de direcciones.'
+    );
+  }
+
+  const registration = await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+
+  if (!subscription) {
+    const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey,
+    });
+  }
+
+  const subJson = subscription.toJSON();
+  const endpoint = subJson.endpoint;
+  const p256dh = subJson.keys?.p256dh;
+  const auth = subJson.keys?.auth;
+
+  if (!endpoint || !p256dh || !auth) {
+    throw new Error('No se pudieron obtener las llaves criptográficas de Push.');
+  }
+
+  // Upsert compatible con RLS de INSERT público (ignoreDuplicates evita requerir permiso UPDATE para anon)
+  const { error: upsertError } = await supabase
+    .from('suscripciones_push')
+    .upsert(
+      { endpoint, p256dh, auth },
+      { onConflict: 'endpoint', ignoreDuplicates: true }
+    );
+
+  if (upsertError) {
+    // Fallback por si la columna `endpoint` no tuviera restricción UNIQUE (código 42P10)
+    if (upsertError.code === '42P10') {
+      const { error: insertError } = await supabase
+        .from('suscripciones_push')
+        .insert({ endpoint, p256dh, auth });
+
+      if (insertError && insertError.code !== '23505') {
+        throw new Error(insertError.message);
+      }
+    } else if (upsertError.code !== '23505') {
+      throw new Error(upsertError.message);
+    }
+  }
+
+  return subscription;
+}
