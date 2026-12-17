@@ -3,6 +3,7 @@ import {
   construirEnlaceWhatsApp,
   formatearEstadoVigencia,
 } from '../utils/tiempoVigencia';
+import TextoEstilizado from '../utils/textoEstilizado';
 import CunaAudioPlayer from './CunaAudioPlayer';
 
 export default function AnuncioCard({
@@ -30,13 +31,13 @@ export default function AnuncioCard({
       }`}
     >
       <div>
-        {/* Cabecera visual: Afiche con fondo ambiental difuminado o franja de categoría */}
+        {/* Cabecera visual: Afiche grande con fondo ambiental difuminado o franja de categoría */}
         {anuncio.imagen_url ? (
           <button
             type="button"
             onClick={() => onOpenImage?.(anuncio)}
             title="Toca para ver el afiche completo"
-            className="relative block w-full h-56 overflow-hidden bg-gradient-to-br from-[#002275] to-light-primary cursor-zoom-in"
+            className="relative block w-full h-64 overflow-hidden bg-gradient-to-br from-[#002275] to-light-primary cursor-zoom-in"
           >
             <img
               src={anuncio.imagen_url}
@@ -44,7 +45,7 @@ export default function AnuncioCard({
               aria-hidden="true"
               className="absolute inset-0 w-full h-full object-cover scale-125 blur-xl opacity-45 pointer-events-none"
             />
-            <div className="relative z-10 w-full h-full flex items-center justify-center p-2.5">
+            <div className="relative z-10 w-full h-full flex items-center justify-center p-2">
               <img
                 src={anuncio.imagen_url}
                 alt={anuncio.titulo}
@@ -121,13 +122,21 @@ export default function AnuncioCard({
             </span>
           </div>
 
-          <h3 className="font-title text-title-md text-light-on-surface leading-snug">
-            {anuncio.titulo}
-          </h3>
+          <div className="flex flex-col gap-0.5">
+            <h3 className="font-title text-title-md text-light-on-surface leading-snug">
+              {anuncio.titulo}
+            </h3>
+            {anuncio.subtitulo && (
+              <p className="font-label text-xs text-light-primary leading-snug">
+                {anuncio.subtitulo}
+              </p>
+            )}
+          </div>
 
-          <p className="font-body text-body-md text-light-on-surface-variant whitespace-pre-line leading-relaxed">
-            {anuncio.descripcion}
-          </p>
+          <TextoEstilizado
+            texto={anuncio.descripcion}
+            className="font-body text-body-md text-light-on-surface-variant leading-relaxed"
+          />
 
           {/* Reproductor personalizado de cuña radial sin descarga */}
           {anuncio.audio_url && (
@@ -144,23 +153,38 @@ export default function AnuncioCard({
         </div>
       </div>
 
-      {/* Pie con dirección/anunciante y acceso directo a WhatsApp */}
-      <footer className="px-4 sm:px-gutter-md py-3 border-t border-light-outline-variant/60 bg-light-surface/70 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 font-mono text-mono-sm text-light-on-surface-variant truncate">
-          {anuncio.nombre_anunciante ? (
-            <>
+      {/* Pie con Anunciante + Dirección separados y acceso directo a WhatsApp */}
+      <footer className="px-4 sm:px-gutter-md py-3 border-t border-light-outline-variant/60 bg-light-surface/70 flex items-end justify-between gap-2">
+        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+          {anuncio.nombre_anunciante && (
+            <span className="inline-flex items-center gap-1 font-label text-xs text-light-on-surface truncate">
               <span
                 className="material-symbols-outlined text-light-primary shrink-0"
                 style={{ fontSize: '15px' }}
               >
-                location_on
+                storefront
               </span>
               <span className="truncate">{anuncio.nombre_anunciante}</span>
-            </>
-          ) : (
-            <span>{vigencia.texto}</span>
+            </span>
           )}
-        </span>
+          {anuncio.direccion ? (
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-light-on-surface-variant truncate">
+              <span
+                className="material-symbols-outlined text-light-secondary shrink-0"
+                style={{ fontSize: '14px' }}
+              >
+                location_on
+              </span>
+              <span className="truncate">{anuncio.direccion}</span>
+            </span>
+          ) : (
+            !anuncio.nombre_anunciante && (
+              <span className="font-mono text-[11px] text-light-on-surface-variant">
+                {vigencia.texto}
+              </span>
+            )
+          )}
+        </div>
 
         {waUrl ? (
           <a

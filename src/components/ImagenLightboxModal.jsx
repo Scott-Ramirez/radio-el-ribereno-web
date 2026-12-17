@@ -22,9 +22,16 @@ export default function ImagenLightboxModal({ anuncio, onClose }) {
             <h3 className="truncate font-title text-title-md text-light-on-surface">
               {anuncio.titulo}
             </h3>
-            {anuncio.nombre_anunciante && (
+            {anuncio.subtitulo && (
+              <p className="truncate font-label text-xs text-light-primary">
+                {anuncio.subtitulo}
+              </p>
+            )}
+            {(anuncio.nombre_anunciante || anuncio.direccion) && (
               <p className="truncate font-mono text-mono-sm text-light-on-surface-variant">
-                {anuncio.nombre_anunciante}
+                {[anuncio.nombre_anunciante, anuncio.direccion]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
             )}
           </div>

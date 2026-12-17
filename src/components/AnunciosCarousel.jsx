@@ -5,9 +5,10 @@ import {
   formatearEstadoVigencia,
   formatearHoraPublicacion,
 } from '../utils/tiempoVigencia';
+import TextoEstilizado from '../utils/textoEstilizado';
 import CunaAudioPlayer from './CunaAudioPlayer';
 
-const INTERVALO_MS = 5000;
+const INTERVALO_MS = 20000;
 
 export default function AnunciosCarousel({
   anuncios,
@@ -44,7 +45,7 @@ export default function AnunciosCarousel({
     setCurrentIndex(idx);
   };
 
-  // Solo pausamos automáticamente si se está escuchando el audio de una cuña
+  // Solo pausamos automáticamente si el usuario está escuchando la cuña del anuncio
   const reproduciendoEnCarrusel =
     Boolean(activeAudioId) && anuncios.some((item) => item.id === activeAudioId);
 
@@ -53,7 +54,7 @@ export default function AnunciosCarousel({
   useEffect(() => {
     if (!giroActivo) return undefined;
 
-    const pasoMs = 100;
+    const pasoMs = 200;
     const incremento = (pasoMs / INTERVALO_MS) * 100;
 
     const timer = window.setInterval(() => {
@@ -99,26 +100,26 @@ export default function AnunciosCarousel({
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative overflow-hidden rounded-lg border border-light-primary/15 bg-light-surface-container-lowest shadow-[0_14px_40px_-14px_rgba(0,55,176,0.18)]"
+      className="relative overflow-hidden rounded-2xl border border-light-primary/20 bg-light-surface-container-lowest shadow-[0_20px_50px_-16px_rgba(0,55,176,0.22)]"
     >
-      {/* Cabecera azul real con controles del carrusel */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-light-primary to-light-primary-container px-4 sm:px-6 py-3 text-light-on-primary">
+      {/* Cabecera degradada azul real con controles limpios */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-[#00247A] via-light-primary to-light-primary-container px-4 sm:px-6 py-3 text-light-on-primary">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-live-signal px-3 py-1 font-label text-[11px] uppercase tracking-wide text-on-live-signal shadow-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-live-signal px-3 py-1 font-label text-[11px] uppercase tracking-wider text-on-live-signal shadow-xs">
             <span
               className="material-symbols-outlined"
               style={{ fontSize: '14px', fontVariationSettings: "'FILL' 1" }}
             >
               auto_awesome
             </span>
-            Anuncios Destacados
+            Vitrina Destacada
           </span>
           <span className="font-mono text-mono-sm text-light-on-primary-container tabular-nums">
             {safeIndex + 1} de {total}
           </span>
         </div>
 
-        {/* Controles superiores: Anterior, Pausa/Auto, Siguiente y Ver Todos */}
+        {/* Controles superiores */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
@@ -126,7 +127,7 @@ export default function AnunciosCarousel({
             disabled={total <= 1}
             aria-label="Anuncio anterior"
             title="Anterior"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 disabled:opacity-35 transition-all cursor-pointer"
           >
             <span
               className="material-symbols-outlined"
@@ -147,8 +148,8 @@ export default function AnunciosCarousel({
               }
               title={
                 autoPlay
-                  ? 'Pausar rotación automática'
-                  : 'Reanudar rotación automática'
+                  ? 'Pausar rotación automática (20s)'
+                  : 'Reanudar rotación automática (20s)'
               }
               className="inline-flex h-8 items-center gap-1 rounded-full bg-white/15 px-2.5 font-mono text-[11px] text-white hover:bg-white/25 transition-colors cursor-pointer"
             >
@@ -159,7 +160,7 @@ export default function AnunciosCarousel({
                 {giroActivo ? 'pause' : 'play_arrow'}
               </span>
               <span className="hidden sm:inline">
-                {giroActivo ? 'Auto' : 'Pausado'}
+                {giroActivo ? 'Auto 20s' : 'Pausado'}
               </span>
             </button>
           )}
@@ -170,7 +171,7 @@ export default function AnunciosCarousel({
             disabled={total <= 1}
             aria-label="Siguiente anuncio"
             title="Siguiente"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 active:scale-95 disabled:opacity-35 transition-all cursor-pointer"
           >
             <span
               className="material-symbols-outlined"
@@ -198,25 +199,25 @@ export default function AnunciosCarousel({
         </div>
       </div>
 
-      {/* Barra de progreso visual del cambio automático */}
+      {/* Barra visual de progreso (20 segundos por anuncio) */}
       {total > 1 && (
         <div className="h-1 w-full bg-light-primary/15 overflow-hidden">
           <div
-            className="h-full bg-live-signal transition-[width] duration-100 ease-linear"
+            className="h-full bg-live-signal transition-[width] duration-200 ease-linear"
             style={{ width: `${giroActivo ? progresoPct : 0}%` }}
           />
         </div>
       )}
 
-      {/* Cuerpo dividido del Carrusel con flechas laterales flotantes */}
+      {/* Cuerpo dividido: Afiche Protagonista Grande (Izq) + Detalle Estilizado (Der) */}
       <div className="relative grid grid-cols-1 lg:grid-cols-12">
-        {/* Flecha flotante izquierda */}
+        {/* Flechas flotantes laterales */}
         {total > 1 && (
           <button
             type="button"
             onClick={irAnterior}
             aria-label="Anterior"
-            className="absolute left-2.5 top-36 lg:top-1/2 lg:-translate-y-1/2 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-inverse-surface/75 text-white backdrop-blur-xs shadow-lg hover:bg-light-inverse-surface active:scale-95 transition-all cursor-pointer"
+            className="absolute left-3 top-48 lg:top-1/2 lg:-translate-y-1/2 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-inverse-surface/80 text-white backdrop-blur-xs shadow-lg hover:bg-light-inverse-surface active:scale-95 transition-all cursor-pointer"
           >
             <span
               className="material-symbols-outlined"
@@ -227,13 +228,12 @@ export default function AnunciosCarousel({
           </button>
         )}
 
-        {/* Flecha flotante derecha */}
         {total > 1 && (
           <button
             type="button"
             onClick={irSiguiente}
             aria-label="Siguiente"
-            className="absolute right-2.5 top-36 lg:top-1/2 lg:-translate-y-1/2 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-inverse-surface/75 text-white backdrop-blur-xs shadow-lg hover:bg-light-inverse-surface active:scale-95 transition-all cursor-pointer"
+            className="absolute right-3 top-48 lg:top-1/2 lg:-translate-y-1/2 z-30 inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-inverse-surface/80 text-white backdrop-blur-xs shadow-lg hover:bg-light-inverse-surface active:scale-95 transition-all cursor-pointer"
           >
             <span
               className="material-symbols-outlined"
@@ -244,30 +244,31 @@ export default function AnunciosCarousel({
           </button>
         )}
 
-        {/* Izquierda: Escenario visual con fondo ambiental difuminado */}
-        <div className="lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#002275] via-light-primary to-light-primary-container flex items-center justify-center min-h-[270px] sm:min-h-[350px]">
+        {/* Izquierda: Escenario amplio para que la imagen luzca grande y legible */}
+        <div className="lg:col-span-6 relative overflow-hidden bg-gradient-to-br from-[#001D66] via-[#0032A0] to-[#0B2259] flex items-center justify-center min-h-[360px] sm:min-h-[450px] lg:min-h-[500px]">
           {actual.imagen_url ? (
             <>
+              {/* Fondo ambiental difuminado del propio afiche */}
               <img
                 src={actual.imagen_url}
                 alt=""
                 aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-45 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-50 pointer-events-none"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#001959]/60 via-transparent to-[#001959]/30 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#001447]/65 via-transparent to-[#001447]/25 pointer-events-none" />
 
               <button
                 type="button"
                 onClick={() => onOpenImage?.(actual)}
-                title="Toca para ampliar el afiche completo"
-                className="group relative z-10 w-full h-full flex items-center justify-center px-12 py-4 sm:p-6 cursor-zoom-in"
+                title="Toca para ver el afiche en pantalla completa"
+                className="group relative z-10 w-full h-full flex items-center justify-center p-2.5 sm:p-4 cursor-zoom-in"
               >
                 <img
                   src={actual.imagen_url}
                   alt={actual.titulo}
-                  className="max-h-[320px] w-auto max-w-full object-contain rounded-sm shadow-2xl ring-2 ring-white/30 transition-transform duration-300 group-hover:scale-[1.02]"
+                  className="max-h-[470px] w-auto max-w-full object-contain rounded-xl shadow-[0_22px_50px_rgba(0,0,0,0.45)] ring-1 ring-white/35 transition-transform duration-300 group-hover:scale-[1.015]"
                 />
-                <span className="absolute bottom-3.5 right-3.5 inline-flex items-center gap-1 rounded-full bg-light-inverse-surface/85 backdrop-blur-xs px-3 py-1 font-label text-xs text-white shadow-md">
+                <span className="absolute bottom-3.5 right-3.5 inline-flex items-center gap-1 rounded-full bg-black/75 backdrop-blur-xs px-3 py-1 font-label text-xs text-white shadow-md">
                   <span
                     className="material-symbols-outlined"
                     style={{ fontSize: '15px' }}
@@ -280,10 +281,10 @@ export default function AnunciosCarousel({
             </>
           ) : (
             <div className="relative z-10 flex flex-col items-center justify-center p-8 text-center text-light-on-primary gap-3">
-              <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30">
+              <span className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/30">
                 <span
                   className="material-symbols-outlined"
-                  style={{ fontSize: '36px' }}
+                  style={{ fontSize: '42px' }}
                 >
                   {iconoCat}
                 </span>
@@ -295,9 +296,10 @@ export default function AnunciosCarousel({
           )}
         </div>
 
-        {/* Derecha: Información comercial, Cuña Radial y Botón WhatsApp */}
-        <div className="lg:col-span-6 p-5 sm:p-8 lg:pr-14 flex flex-col justify-between gap-5 bg-light-surface-container-lowest">
+        {/* Derecha: Contenido editorial estilizado + Cuña + Anunciante y Dirección separados */}
+        <div className="lg:col-span-6 p-5 sm:p-8 lg:p-9 lg:pr-14 flex flex-col justify-between gap-5 bg-light-surface-container-lowest">
           <div className="flex flex-col gap-3.5">
+            {/* Etiquetas superiores */}
             <div className="flex flex-wrap items-center gap-2">
               {actual.destacado && (
                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
@@ -332,13 +334,23 @@ export default function AnunciosCarousel({
               </span>
             </div>
 
-            <h3 className="font-display text-2xl sm:text-headline-lg text-light-on-surface leading-tight">
-              {actual.titulo}
-            </h3>
+            {/* Título + Subtítulo más pequeño */}
+            <div className="flex flex-col gap-1">
+              <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-light-on-surface leading-tight tracking-tight">
+                {actual.titulo}
+              </h3>
+              {actual.subtitulo && (
+                <p className="font-title text-sm sm:text-base font-medium text-light-primary leading-snug">
+                  {actual.subtitulo}
+                </p>
+              )}
+            </div>
 
-            <p className="font-body text-body-lg text-light-on-surface-variant whitespace-pre-line leading-relaxed">
-              {actual.descripcion}
-            </p>
+            {/* Descripción con formato (negritas, cursivas, subrayado, resaltado, listas) */}
+            <TextoEstilizado
+              texto={actual.descripcion}
+              className="font-body text-body-md sm:text-body-lg text-light-on-surface-variant leading-relaxed"
+            />
 
             {/* Reproductor personalizado de cuña sin descarga */}
             {actual.audio_url && (
@@ -354,27 +366,39 @@ export default function AnunciosCarousel({
             )}
           </div>
 
-          <div className="pt-4 border-t border-light-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5 min-w-0">
+          {/* Pie separado: Anunciante + Dirección + Botón WhatsApp */}
+          <div className="pt-4 border-t border-light-outline-variant/60 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0 flex-1">
               {actual.nombre_anunciante && (
-                <span className="inline-flex items-center gap-1 font-label text-label-lg text-light-on-surface truncate">
+                <span className="inline-flex items-center gap-1.5 font-label text-label-lg text-light-on-surface">
                   <span
                     className="material-symbols-outlined text-light-primary shrink-0"
                     style={{ fontSize: '17px' }}
                   >
-                    location_on
+                    storefront
                   </span>
                   <span className="truncate">{actual.nombre_anunciante}</span>
                 </span>
               )}
+              {actual.direccion && (
+                <span className="inline-flex items-center gap-1.5 font-body text-xs sm:text-body-md text-light-on-surface-variant">
+                  <span
+                    className="material-symbols-outlined text-light-secondary shrink-0"
+                    style={{ fontSize: '16px' }}
+                  >
+                    location_on
+                  </span>
+                  <span className="truncate">{actual.direccion}</span>
+                </span>
+              )}
               {publicado && (
-                <span className="font-mono text-[11px] text-light-on-surface-variant">
+                <span className="font-mono text-[11px] text-light-outline mt-0.5">
                   Publicado: {publicado}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {waUrl ? (
                 <a
                   href={waUrl}
@@ -428,7 +452,7 @@ export default function AnunciosCarousel({
                     activo ? 'bg-on-live-signal' : 'bg-light-outline/60'
                   }`}
                 />
-                <span className="max-w-[130px] truncate">{item.titulo}</span>
+                <span className="max-w-[140px] truncate">{item.titulo}</span>
               </button>
             );
           })}

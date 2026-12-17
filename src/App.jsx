@@ -8,6 +8,7 @@ import {
 import {
   cargarProgramacionRadio,
   estaBloqueEnEmision,
+  formatearDiasBloque,
   obtenerTextoHorarioBloque,
   PROGRAMACION_DEFAULT,
   resolverProgramaActual,
@@ -325,13 +326,16 @@ export default function App() {
       categoriaActiva === 'Todas' || item.categoria === categoriaActiva;
     if (!coincideCat) return false;
     if (!termino) return true;
-    const texto = `${item.titulo || ''} ${item.descripcion || ''} ${
-      item.nombre_anunciante || ''
-    } ${item.categoria || ''}`.toLowerCase();
+    const texto = `${item.titulo || ''} ${item.subtitulo || ''} ${
+      item.descripcion || ''
+    } ${item.nombre_anunciante || ''} ${item.direccion || ''} ${
+      item.categoria || ''
+    }`.toLowerCase();
     return texto.includes(termino);
   });
 
   const userAvatar = session?.user?.user_metadata?.avatar_url;
+  const esDashboardAdmin = vistaActiva === 'admin' && Boolean(session);
 
   return (
     <div className="bg-light-background text-light-on-surface font-body min-h-dvh flex flex-col">
@@ -344,7 +348,8 @@ export default function App() {
         onError={handleAudioError}
       />
 
-      {/* Cabecera / Hero Azul Real */}
+      {/* Cabecera / Hero Azul Real (se oculta cuando el Admin está dentro del Dashboard con Sidebar) */}
+      {!esDashboardAdmin && (
       <section
         id="en-vivo"
         aria-labelledby="hero-show-title"
@@ -678,10 +683,17 @@ export default function App() {
           )}
         </div>
       </section>
+      )}
 
       {/* Área Principal según la Vista Activa (Sin Redundancias) */}
       <main className="flex-1 w-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-page-margin py-8 sm:py-10 flex flex-col gap-10">
+        <div
+          className={
+            esDashboardAdmin
+              ? 'w-full'
+              : 'max-w-7xl mx-auto px-4 sm:px-page-margin py-8 sm:py-10 flex flex-col gap-10'
+          }
+        >
           {/* VISTA ADMIN (carga diferida para optimizar bundle público) */}
           {vistaActiva === 'admin' && (
             <Suspense
@@ -827,6 +839,9 @@ export default function App() {
                         <h3 className="font-title text-title-md text-light-on-surface mt-1">
                           {bloque.titulo}
                         </h3>
+                        <span className="font-mono text-[11px] font-semibold text-light-on-surface-variant">
+                          {formatearDiasBloque(bloque.dias)}
+                        </span>
                         <p className="font-body text-body-md text-light-on-surface-variant">
                           {bloque.descripcion}
                         </p>
@@ -1035,7 +1050,7 @@ export default function App() {
                         PROGRAMA DESTACADO AHORA
                       </span>
                       <span className="font-mono text-mono-sm text-light-primary font-bold">
-                        {bloqueActual.horario}
+                        {bloqueActual.diasTexto} · {bloqueActual.horario}
                       </span>
                     </div>
                     <h2 className="font-display text-headline-md sm:text-headline-lg text-light-on-surface mt-1">
@@ -1113,6 +1128,15 @@ export default function App() {
                         <h3 className="font-display text-headline-md text-light-on-surface">
                           {bloque.titulo}
                         </h3>
+                        <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-light-primary">
+                          <span
+                            className="material-symbols-outlined"
+                            style={{ fontSize: '14px' }}
+                          >
+                            calendar_month
+                          </span>
+                          {formatearDiasBloque(bloque.dias)}
+                        </span>
                         <p className="font-body text-body-md text-light-on-surface-variant leading-relaxed">
                           {bloque.descripcion}
                         </p>
@@ -1138,19 +1162,21 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mini-Reproductor Inferior Persistente */}
-      <LivePlayerBar
-        isPlaying={isPlaying}
-        isLoading={isLoading}
-        volumePct={volumePct}
-        errorMsg={errorMsg}
-        togglePlayback={togglePlayback}
-        changeVolumePct={changeVolumePct}
-        toggleMute={toggleMute}
-        programTitle={tituloProgramaMostrar}
-        isLiveOnIcecast={isLiveOnIcecast}
-        studioCoverUrl="/pwa-192x192.png"
-      />
+      {/* Mini-Reproductor Inferior Persistente (oculto dentro del Dashboard Admin) */}
+      {!esDashboardAdmin && (
+        <LivePlayerBar
+          isPlaying={isPlaying}
+          isLoading={isLoading}
+          volumePct={volumePct}
+          errorMsg={errorMsg}
+          togglePlayback={togglePlayback}
+          changeVolumePct={changeVolumePct}
+          toggleMute={toggleMute}
+          programTitle={tituloProgramaMostrar}
+          isLiveOnIcecast={isLiveOnIcecast}
+          studioCoverUrl="/pwa-192x192.png"
+        />
+      )}
 
       {/* Visor de Afiche a Pantalla Completa */}
       {lightboxAnuncio && (
