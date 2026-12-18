@@ -138,10 +138,39 @@ export async function suscribirNotificacionesPush() {
 
   if (!subscription) {
     const applicationServerKey = urlBase64ToUint8Array(vapidPublicKey);
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey,
-    });
+    try {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+    } catch (firstErr) {
+      // Recuperación automática si quedó un Service Worker / token FCM corrupto tras reinstalar la PWA
+      const msg = String(firstErr?.message || '');
+      if (
+        firstErr?.name === 'AbortError' ||
+        msg.toLowerCase().includes('push service')
+      ) {
+        try {
+          const oldSub = await registration.pushManager.getSubscription();
+          if (oldSub) {
+            await oldSub.unsubscribe();
+          }
+          await registration.unregister();
+          await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+          const freshReg = await navigator.serviceWorker.ready;
+          subscription = await freshReg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey,
+          });
+        } catch {
+          throw new Error(
+            'El servicio Push de Google (FCM) rechazó el registro en este dispositivo. Si usas Brave activa "Google Push" en brave://settings/privacy; en Android prueba activar/desactivar Modo Avión o desactivar DNS privado (AdGuard).'
+          );
+        }
+      } else {
+        throw firstErr;
+      }
+    }
   }
 
   const subJson = subscription.toJSON();
