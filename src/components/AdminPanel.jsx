@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
+  Gift,
   Image,
   Inbox,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageCircle,
   Music,
   Pencil,
   Plus,
@@ -21,6 +23,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -31,6 +34,9 @@ import { resolverProgramaActual } from '../lib/programacion';
 import ProgramacionAdminEditor from './ProgramacionAdminEditor';
 import CunaAudioPlayer from './CunaAudioPlayer';
 import SolicitudesAdminView from './SolicitudesAdminView';
+import YapeAdminView from './YapeAdminView';
+import ChatAdminView from './ChatAdminView';
+import TarifasAdminView from './TarifasAdminView';
 import TextoEstilizado from '../utils/textoEstilizado';
 
 const FORM_INICIAL = {
@@ -62,16 +68,25 @@ const ATAJOS_VIGENCIA = [
 const PLANTILLAS_PUSH = [
   {
     label: '🔴 Perifoneo en Vivo',
+    tipo: 'en_vivo',
     title: '🔴 ¡Radioparlantes el Ribereño EN VIVO!',
     body: 'Inició el perifoneo en vivo con comunicados importantes de la comunidad. ¡Toca aquí para escuchar ahora!',
   },
   {
-    label: '📢 Comunicado Urgente',
-    title: '📢 Comunicado Urgente — El Ribereño',
-    body: 'Atención vecinos: escucha ahora el aviso urgente que estamos difundiendo en directo.',
+    label: '📢 Nuevo Anuncio / Oferta',
+    tipo: 'anuncio',
+    title: '📢 Nuevo anuncio en Radioparlantes el Ribereño',
+    body: 'Acabamos de publicar una nueva oferta comercial en nuestra cartelera. ¡Entra a verla ahora!',
+  },
+  {
+    label: '📰 Comunicado / Novedad',
+    tipo: 'novedad',
+    title: '📰 Comunicado de la Comunidad — El Ribereño',
+    body: 'Atención vecinos: hay una nueva noticia o comunicado importante publicado en la web.',
   },
   {
     label: '🎵 Música y Saludos',
+    tipo: 'en_vivo',
     title: '🎵 ¡Estamos al aire con Música y Saludos!',
     body: 'Sintoniza Radioparlantes el Ribereño y disfruta nuestra programación en vivo.',
   },
@@ -144,11 +159,14 @@ async function subirArchivoMedia(file, carpeta) {
 
 export default function AdminPanel({
   session,
+  esAdmin,
   checkingAuth,
   programacion,
   onProgramacionChanged,
   onVolverPublico,
   onAnunciosChanged,
+  chatActivo = false,
+  onChatConfigChanged,
 }) {
   // Navegación del Sidebar (Dashboard Admin)
   const [seccion, setSeccion] = useState('resumen'); // 'resumen' | 'anuncios' | 'push' | 'programacion'
@@ -161,7 +179,8 @@ export default function AdminPanel({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Estado Notificación Push En Vivo
+  // Estado Notificación Push En Vivo / Anuncios / Novedades
+  const [pushTipo, setPushTipo] = useState('en_vivo');
   const [pushTitle, setPushTitle] = useState(PLANTILLAS_PUSH[0].title);
   const [pushBody, setPushBody] = useState(PLANTILLAS_PUSH[0].body);
   const [pushSending, setPushSending] = useState(false);
@@ -456,6 +475,7 @@ export default function AdminPanel({
           body: {
             title: pushTitle.trim(),
             body: pushBody.trim(),
+            tipo: pushTipo,
           },
           headers: {
             Authorization: `Bearer ${accessToken}`,
@@ -796,6 +816,38 @@ export default function AdminPanel({
     );
   }
 
+  // Protección de rol: si un oyente normal intenta entrar a #admin
+  if (session && !esAdmin) {
+    return (
+      <section className="mx-auto w-full max-w-md py-gutter-xl px-4">
+        <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col items-center text-center gap-4">
+          <span className="w-12 h-12 rounded-full bg-light-error-container text-light-on-error-container flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </span>
+          <div>
+            <h2 className="font-headline text-headline-md text-light-on-surface">
+              Acceso solo para Cabina
+            </h2>
+            <p className="font-body text-body-md text-light-on-surface-variant mt-1">
+              Tu cuenta <strong>{session.user?.email}</strong> tiene perfil de
+              oyente. Puedes personalizar colores, alertas y enviar saludos
+              desde <strong>Mi Cuenta</strong>.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 w-full pt-1">
+            <button
+              type="button"
+              onClick={onVolverPublico}
+              className="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-sm transition-colors cursor-pointer"
+            >
+              Volver a la radio
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   // Métricas y cálculos del Panel Admin
   const totalCobrado = anunciosAdmin.reduce(
     (acc, item) => acc + (Number(item.monto_cobrado) || 0),
@@ -845,6 +897,24 @@ export default function AdminPanel({
       badge: solicitudesPendientesCount,
     },
     {
+      id: 'yape',
+      label: 'Saludos / Yape',
+      icon: Gift,
+      badge: null,
+    },
+    {
+      id: 'tarifas',
+      label: 'Tarifas / Precios',
+      icon: Tag,
+      badge: null,
+    },
+    {
+      id: 'chat',
+      label: 'Chat en Vivo',
+      icon: MessageCircle,
+      badge: chatActivo ? 'ON' : null,
+    },
+    {
       id: 'push',
       label: 'Alertas Push',
       icon: BellRing,
@@ -870,6 +940,18 @@ export default function AdminPanel({
     solicitudes: {
       titulo: 'Solicitudes de Anunciantes',
       subtitulo: 'Interesados que pidieron espacio publicitario desde la web.',
+    },
+    yape: {
+      titulo: 'Saludos y QR de Yape',
+      subtitulo: 'Configura tu QR de Yape, WhatsApp de cabina y revisa saludos recibidos.',
+    },
+    tarifas: {
+      titulo: 'Tarifario y Precios',
+      subtitulo: 'Administra precios de saludos, anuncios y perifoneos por días y veces al día.',
+    },
+    chat: {
+      titulo: 'Chat en Vivo (Estilo YouTube Live)',
+      subtitulo: 'Enciende o apaga la bandeja de mensajes en vivo y modera los saludos en tiempo real.',
     },
     push: {
       titulo: 'Alertas Web Push',
@@ -1988,6 +2070,33 @@ export default function AdminPanel({
                 </div>
               </div>
 
+              {/* Tipo de alerta (segmentación para usuarios logueados vs invitados) */}
+              <div className="flex flex-col gap-1.5">
+                <span className="font-label text-label-sm text-light-on-surface">
+                  Audiencia / Tipo de notificación
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'en_vivo', label: '🔴 En Vivo (Todos + Invitados)' },
+                    { id: 'anuncio', label: '📢 Nuevo Anuncio (Registrados)' },
+                    { id: 'novedad', label: '📰 Novedad / Noticia (Registrados)' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPushTipo(opt.id)}
+                      className={`rounded-full px-3.5 py-1.5 font-label text-xs border transition-colors cursor-pointer ${
+                        pushTipo === opt.id
+                          ? 'bg-light-primary text-light-on-primary border-light-primary'
+                          : 'bg-light-surface text-light-on-surface border-light-outline-variant hover:bg-light-surface-container'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Plantillas rápidas */}
               <div className="flex flex-wrap gap-2">
                 {PLANTILLAS_PUSH.map((tpl) => (
@@ -1995,6 +2104,7 @@ export default function AdminPanel({
                     key={tpl.label}
                     type="button"
                     onClick={() => {
+                      setPushTipo(tpl.tipo || 'en_vivo');
                       setPushTitle(tpl.title);
                       setPushBody(tpl.body);
                     }}
@@ -2089,6 +2199,26 @@ export default function AdminPanel({
               onRefresh={cargarSolicitudesAdmin}
               onToggleEstado={handleToggleEstadoSolicitud}
               onEliminar={handleEliminarSolicitud}
+            />
+          )}
+
+          {/* ===================================================
+              SECCIÓN 6: SALUDOS Y CONFIGURACIÓN YAPE
+             =================================================== */}
+          {seccion === 'yape' && <YapeAdminView />}
+
+          {/* ===================================================
+              SECCIÓN 7: TARIFARIO Y PRECIOS
+             =================================================== */}
+          {seccion === 'tarifas' && <TarifasAdminView />}
+
+          {/* ===================================================
+              SECCIÓN 8: CHAT EN VIVO (CONTROL ON/OFF + MODERACIÓN)
+             =================================================== */}
+          {seccion === 'chat' && (
+            <ChatAdminView
+              session={session}
+              onChatEstadoCambio={onChatConfigChanged}
             />
           )}
         </div>

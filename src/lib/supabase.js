@@ -106,8 +106,13 @@ export async function verificarSuscripcionExistente() {
 /**
  * Solicita permiso de notificaciones al usuario, suscribe el Service Worker
  * usando VITE_VAPID_PUBLIC_KEY y registra la suscripción en `suscripciones_push`.
+ * Si `userId` está presente, guarda también las preferencias granulares (en vivo, anuncios, novedades).
+ * Si es invitado (`!userId`), solo activa alertas "En Vivo".
  */
-export async function suscribirNotificacionesPush() {
+export async function suscribirNotificacionesPush({
+  userId = null,
+  preferencias = null,
+} = {}) {
   if (
     typeof window === 'undefined' ||
     !('serviceWorker' in navigator) ||
@@ -182,20 +187,58 @@ export async function suscribirNotificacionesPush() {
     throw new Error('No se pudieron obtener las llaves criptográficas de Push.');
   }
 
-  // Upsert compatible con RLS de INSERT público (ignoreDuplicates evita requerir permiso UPDATE para anon)
+  const payloadBase = { endpoint, p256dh, auth };
+  const payloadExtendido = userId
+    ? {
+        ...payloadBase,
+        user_id: userId,
+        notif_en_vivo: preferencias?.notif_en_vivo ?? true,
+        notif_anuncios: preferencias?.notif_anuncios ?? true,
+        notif_novedades: preferencias?.notif_novedades ?? true,
+      }
+    : {
+        ...payloadBase,
+        notif_en_vivo: true,
+        notif_anuncios: false,
+        notif_novedades: false,
+      };
+
+  // Upsert compatible con RLS: primero intenta con columnas de preferencias;
+  // si la BD aún no tiene las columnas nuevas, hace fallback automático al formato base.
   const { error: upsertError } = await supabase
     .from('suscripciones_push')
-    .upsert(
-      { endpoint, p256dh, auth },
-      { onConflict: 'endpoint', ignoreDuplicates: true }
-    );
+    .upsert(payloadExtendido, {
+      onConflict: 'endpoint',
+      ignoreDuplicates: !userId,
+    });
 
   if (upsertError) {
-    // Fallback por si la columna `endpoint` no tuviera restricción UNIQUE (código 42P10)
-    if (upsertError.code === '42P10') {
+    const esColumnaInexistente =
+      upsertError.code === '42703' ||
+      upsertError.code === 'PGRST204' ||
+      String(upsertError.message || '').includes('column');
+
+    if (esColumnaInexistente) {
+      const { error: fallbackErr } = await supabase
+        .from('suscripciones_push')
+        .upsert(payloadBase, { onConflict: 'endpoint', ignoreDuplicates: true });
+
+      if (fallbackErr && fallbackErr.code !== '23505') {
+        if (fallbackErr.code === '42P10') {
+          const { error: insertErr } = await supabase
+            .from('suscripciones_push')
+            .insert(payloadBase);
+          if (insertErr && insertErr.code !== '23505') {
+            throw new Error(insertErr.message);
+          }
+        } else {
+          throw new Error(fallbackErr.message);
+        }
+      }
+    } else if (upsertError.code === '42P10') {
       const { error: insertError } = await supabase
         .from('suscripciones_push')
-        .insert({ endpoint, p256dh, auth });
+        .insert(payloadBase);
 
       if (insertError && insertError.code !== '23505') {
         throw new Error(insertError.message);
@@ -206,4 +249,36 @@ export async function suscribirNotificacionesPush() {
   }
 
   return subscription;
+}
+
+/**
+ * Actualiza las preferencias de notificación del dispositivo actual si ya tiene suscripción Push.
+ */
+export async function sincronizarPreferenciasPush(userId, preferencias) {
+  if (
+    !userId ||
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window)
+  ) {
+    return;
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager?.getSubscription();
+    if (!sub?.endpoint) return;
+
+    await supabase
+      .from('suscripciones_push')
+      .update({
+        user_id: userId,
+        notif_en_vivo: Boolean(preferencias.notif_en_vivo),
+        notif_anuncios: Boolean(preferencias.notif_anuncios),
+        notif_novedades: Boolean(preferencias.notif_novedades),
+      })
+      .eq('endpoint', sub.endpoint);
+  } catch {
+    // Silencioso si las columnas nuevas aún no fueron migradas
+  }
 }

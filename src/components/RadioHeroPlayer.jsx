@@ -72,13 +72,14 @@ export default function RadioHeroPlayer({
   horarioPrograma,
   locutorPrograma,
   pushSuscrito,
+  minimizado,
+  onToggleMinimizado,
   onTogglePlay,
   onToggleMute,
   onChangeVolume,
   onActivarAlertas,
   onIrACartelera,
 }) {
-  const [minimizado, setMinimizado] = useState(false);
   const [liked, setLiked] = useState(false);
   const [copiadoMsg, setCopiadoMsg] = useState('');
 
@@ -155,7 +156,7 @@ export default function RadioHeroPlayer({
 
         <button
           type="button"
-          onClick={() => setMinimizado(false)}
+          onClick={() => onToggleMinimizado?.(false)}
           className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3.5 py-1.5 font-label text-xs text-white transition-colors cursor-pointer"
         >
           <span
@@ -171,12 +172,12 @@ export default function RadioHeroPlayer({
   }
 
   return (
-    <div className="relative pt-1 pb-2">
+    <div className="relative w-full py-2">
       {/* Botón Superior Derecho "Minimizar" (igual a la referencia Web) */}
       <div className="flex justify-end mb-2 lg:mb-0 lg:absolute lg:right-0 lg:top-0 z-20">
         <button
           type="button"
-          onClick={() => setMinimizado(true)}
+          onClick={() => onToggleMinimizado?.(true)}
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-label text-label-sm text-white/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
         >
           <span
@@ -358,7 +359,7 @@ export default function RadioHeroPlayer({
       {/* =========================================================
           VISTA WEB / ESCRITORIO (>= lg): Horizontal estilo Radio Inca
          ========================================================= */}
-      <div className="hidden lg:flex items-center gap-12 py-3">
+      <div className="hidden lg:flex items-center justify-center gap-14 py-6">
         {/* Izquierda: Portada grande + Disco de vinilo */}
         <StationCoverWithVinyl isPlaying={isPlaying} />
 

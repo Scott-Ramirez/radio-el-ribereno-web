@@ -1,10 +1,22 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import {
+  sincronizarPreferenciasPush,
   supabase,
   suscribirNotificacionesPush,
   verificarSuscripcionExistente,
 } from './lib/supabase';
+import {
+  actualizarPerfilUsuario,
+  cargarOCrearPerfil,
+  esUsuarioAdmin,
+} from './lib/usuario';
+import { aplicarTemaEnDocumento, leerTemaLocal } from './lib/temas';
+import {
+  cargarConfigChat,
+  CHAT_CONFIG_DEFAULT,
+  suscribirChatRealtime,
+} from './lib/chatVivo';
 import {
   cargarProgramacionRadio,
   estaBloqueEnEmision,
@@ -27,6 +39,10 @@ const ImagenLightboxModal = lazy(
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const AnunciateModal = lazy(() => import('./components/AnunciateModal'));
 const InstallPwaModal = lazy(() => import('./components/InstallPwaModal'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const MiCuentaDrawer = lazy(() => import('./components/MiCuentaDrawer'));
+const SaludoYapeModal = lazy(() => import('./components/SaludoYapeModal'));
+const ChatEnVivoWidget = lazy(() => import('./components/ChatEnVivoWidget'));
 
 const STREAM_URL = import.meta.env.VITE_STREAM_URL;
 const ICECAST_STATUS_URL = import.meta.env.VITE_ICECAST_STATUS_URL;
@@ -74,8 +90,24 @@ export default function App() {
     resolverVistaDesdeHash()
   );
   const [adModalOpen, setAdModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [cuentaDrawerOpen, setCuentaDrawerOpen] = useState(false);
+  const [cuentaDrawerTab, setCuentaDrawerTab] = useState('colores');
+  const [saludoYapeOpen, setSaludoYapeOpen] = useState(false);
+  const [chatConfig, setChatConfig] = useState(CHAT_CONFIG_DEFAULT);
+  const [chatAbierto, setChatAbierto] = useState(false);
   const [lightboxAnuncio, setLightboxAnuncio] = useState(null);
   const [ocultarBannerInstalar, setOcultarBannerInstalar] = useState(false);
+  const [heroMinimizado, setHeroMinimizado] = useState(false);
+  const [pasoHeroScroll, setPasoHeroScroll] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setPasoHeroScroll(window.scrollY > window.innerHeight * 0.45);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const {
     isInstalled: pwaInstalada,
@@ -85,9 +117,11 @@ export default function App() {
     triggerInstall,
   } = usePwaInstall();
 
-  // Sesión Supabase (Google OAuth + Email/Password)
+  // Sesión Supabase (Google OAuth + Email/Password) + Perfil y Tema
   const [session, setSession] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [perfilUsuario, setPerfilUsuario] = useState(null);
+  const [temaActivo, setTemaActivo] = useState(() => leerTemaLocal());
 
   // Reloj de referencia actualizado cada 60s + Programación dinámica
   const [ahoraMs, setAhoraMs] = useState(() => Date.now());
@@ -152,6 +186,31 @@ export default function App() {
     });
   }, []);
 
+  // Estado del Chat en Vivo (Realtime para aparecer/desaparecer al instante cuando el Admin lo encienda)
+  useEffect(() => {
+    let cancelado = false;
+    cargarConfigChat().then(({ config }) => {
+      if (!cancelado) {
+        setChatConfig(config);
+      }
+    });
+
+    const desuscribir = suscribirChatRealtime({
+      canalId: 'chat-config-global',
+      onConfigChange: (nuevaCfg) => {
+        setChatConfig(nuevaCfg);
+        if (!nuevaCfg.activo) {
+          setChatAbierto(false);
+        }
+      },
+    });
+
+    return () => {
+      cancelado = true;
+      desuscribir();
+    };
+  }, []);
+
   // Gestión de sesión Supabase y retorno post-Google OAuth
   useEffect(() => {
     let mounted = true;
@@ -190,6 +249,46 @@ export default function App() {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Aplicar tema de color en el documento
+  useEffect(() => {
+    aplicarTemaEnDocumento(temaActivo);
+  }, [temaActivo]);
+
+  // Cargar o crear perfil de usuario al iniciar/cerrar sesión
+  useEffect(() => {
+    let cancelado = false;
+
+    if (!session?.user) {
+      const id = window.setTimeout(() => {
+        if (!cancelado) {
+          setPerfilUsuario(null);
+          setTemaActivo('ribereno');
+        }
+      }, 0);
+      return () => {
+        cancelado = true;
+        window.clearTimeout(id);
+      };
+    }
+
+    cargarOCrearPerfil(session.user).then((perfil) => {
+      if (cancelado || !perfil) return;
+      setPerfilUsuario(perfil);
+      if (perfil.tema_color) {
+        setTemaActivo(perfil.tema_color);
+      }
+      sincronizarPreferenciasPush(session.user.id, {
+        notif_en_vivo: perfil.notif_en_vivo ?? true,
+        notif_anuncios: perfil.notif_anuncios ?? true,
+        notif_novedades: perfil.notif_novedades ?? true,
+      });
+    });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [session]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -295,12 +394,22 @@ export default function App() {
     setPushBanner(null);
     setPushLoading(true);
     try {
-      await suscribirNotificacionesPush();
+      await suscribirNotificacionesPush({
+        userId: session?.user?.id || null,
+        preferencias: perfilUsuario
+          ? {
+              notif_en_vivo: perfilUsuario.notif_en_vivo ?? true,
+              notif_anuncios: perfilUsuario.notif_anuncios ?? true,
+              notif_novedades: perfilUsuario.notif_novedades ?? true,
+            }
+          : null,
+      });
       setPushSuscrito(true);
       setPushBanner({
         tipo: 'ok',
-        texto:
-          '¡Alertas activadas! Recibirás una notificación apenas inicie el perifoneo en vivo.',
+        texto: session?.user
+          ? '¡Alertas activadas! Recibirás avisos en vivo, nuevos anuncios y novedades según tus preferencias.'
+          : '¡Alertas En Vivo activadas! Inicia sesión si deseas recibir también nuevos anuncios y noticias.',
       });
     } catch (err) {
       setPushBanner({
@@ -312,6 +421,46 @@ export default function App() {
     } finally {
       setPushLoading(false);
     }
+  };
+
+  const handleCambiarTema = async (nuevoTema) => {
+    setTemaActivo(nuevoTema);
+    if (session?.user?.id) {
+      setPerfilUsuario((prev) =>
+        prev ? { ...prev, tema_color: nuevoTema } : prev
+      );
+      await actualizarPerfilUsuario(session.user.id, {
+        tema_color: nuevoTema,
+      });
+    }
+  };
+
+  const handleCambiarPreferenciaPush = async (campo, nuevoValor) => {
+    if (!session?.user?.id) return;
+    const actualizado = {
+      notif_en_vivo: perfilUsuario?.notif_en_vivo ?? true,
+      notif_anuncios: perfilUsuario?.notif_anuncios ?? true,
+      notif_novedades: perfilUsuario?.notif_novedades ?? true,
+      [campo]: nuevoValor,
+    };
+
+    setPerfilUsuario((prev) => (prev ? { ...prev, [campo]: nuevoValor } : prev));
+    await actualizarPerfilUsuario(session.user.id, { [campo]: nuevoValor });
+    await sincronizarPreferenciasPush(session.user.id, actualizado);
+  };
+
+  const handleCerrarSesionPublico = async () => {
+    await supabase.auth.signOut();
+    setPerfilUsuario(null);
+    setTemaActivo('ribereno');
+    if (vistaActiva === 'admin') {
+      cambiarVista('en-vivo');
+    }
+  };
+
+  const abrirMiCuenta = (tab = 'colores') => {
+    setCuentaDrawerTab(tab);
+    setCuentaDrawerOpen(true);
   };
 
   // Todos los anuncios vigentes ordenados (destacados primero) — alimentan el carrusel automático
@@ -335,7 +484,19 @@ export default function App() {
   });
 
   const userAvatar = session?.user?.user_metadata?.avatar_url;
-  const esDashboardAdmin = vistaActiva === 'admin' && Boolean(session);
+  const userInitial = (
+    perfilUsuario?.nombre ||
+    session?.user?.user_metadata?.full_name ||
+    session?.user?.email ||
+    'U'
+  )
+    .charAt(0)
+    .toUpperCase();
+  const esAdmin = esUsuarioAdmin(session, perfilUsuario);
+  const esDashboardAdmin = vistaActiva === 'admin' && Boolean(session) && esAdmin;
+  const esHeroPantallaCompleta = vistaActiva === 'en-vivo' && !heroMinimizado;
+  const mostrarMiniPlayer =
+    !esDashboardAdmin && (!esHeroPantallaCompleta || pasoHeroScroll);
 
   return (
     <div className="bg-light-background text-light-on-surface font-body min-h-dvh flex flex-col">
@@ -348,17 +509,21 @@ export default function App() {
         onError={handleAudioError}
       />
 
-      {/* Cabecera / Hero Azul Real (se oculta cuando el Admin está dentro del Dashboard con Sidebar) */}
+      {/* Cabecera / Hero Azul Real (pantalla completa 100dvh en EN VIVO, oculto en Dashboard Admin) */}
       {!esDashboardAdmin && (
       <section
         id="en-vivo"
         aria-labelledby="hero-show-title"
-        className="w-full bg-gradient-to-b from-[#002B8F] via-light-primary to-light-primary text-light-on-primary"
+        className={`w-full bg-gradient-to-b from-hero-top via-light-primary to-light-primary text-light-on-primary ${
+          esHeroPantallaCompleta ? 'min-h-dvh flex flex-col' : ''
+        }`}
       >
         <div
-          className={`safe-top max-w-7xl mx-auto px-4 sm:px-page-margin ${
-            vistaActiva === 'en-vivo' ? 'pb-8 sm:pb-12' : 'pb-6 sm:pb-8'
-          } flex flex-col gap-6 sm:gap-gutter-xl`}
+          className={`safe-top max-w-7xl w-full mx-auto px-4 sm:px-page-margin ${
+            esHeroPantallaCompleta
+              ? 'flex-1 flex flex-col justify-between pb-6 safe-bottom gap-4 sm:gap-6'
+              : 'pb-6 sm:pb-8 flex flex-col gap-6 sm:gap-gutter-xl'
+          }`}
         >
           {/* Barra Superior de Navegación */}
           <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-gutter-md">
@@ -443,11 +608,17 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={handleActivarNotificaciones}
+                onClick={() => {
+                  if (pushSuscrito || session) {
+                    abrirMiCuenta('alertas');
+                  } else {
+                    handleActivarNotificaciones();
+                  }
+                }}
                 disabled={pushLoading}
                 title={
                   pushSuscrito
-                    ? 'Alertas Push activadas'
+                    ? 'Configurar mis alertas Push'
                     : 'Activar alertas cuando transmitamos en vivo'
                 }
                 className={`inline-flex items-center justify-center gap-gutter-xs min-h-10 min-w-10 px-3 py-2 rounded-full border font-label text-label-sm active:scale-95 transition-all cursor-pointer ${
@@ -472,15 +643,31 @@ export default function App() {
                     {pushSuscrito ? 'notifications_active' : 'notifications'}
                   </span>
                 )}
-                <span className="hidden sm:inline">
-                  {pushSuscrito ? 'Alertas activas' : 'Alertas'}
+                <span className="hidden xl:inline">
+                  {pushSuscrito ? 'Alertas' : 'Alertas'}
                 </span>
               </button>
 
               <button
                 type="button"
+                onClick={() => setSaludoYapeOpen(true)}
+                title="Enviar saludo de cumpleaños o perifoneo con Yape"
+                className="inline-flex items-center justify-center gap-gutter-xs min-h-10 px-3 sm:px-3.5 py-2 rounded-full bg-[#742284] hover:bg-[#5c1a69] border border-white/20 text-white active:scale-95 transition-all font-label text-label-sm cursor-pointer shadow-xs"
+              >
+                <span
+                  className="material-symbols-outlined"
+                  style={{ fontSize: '16px' }}
+                  aria-hidden="true"
+                >
+                  cake
+                </span>
+                <span className="hidden sm:inline">Saludo</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setAdModalOpen(true)}
-                className="inline-flex items-center justify-center gap-gutter-xs min-h-10 px-3.5 sm:px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-secondary hover:bg-light-secondary-container active:scale-95 transition-all font-label text-label-sm cursor-pointer shadow-xs"
+                className="inline-flex items-center justify-center gap-gutter-xs min-h-10 px-3 sm:px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-secondary hover:bg-light-secondary-container active:scale-95 transition-all font-label text-label-sm cursor-pointer shadow-xs"
               >
                 <span
                   className="material-symbols-outlined"
@@ -489,44 +676,50 @@ export default function App() {
                 >
                   campaign
                 </span>
-                <span>Anúnciate</span>
+                <span className="hidden sm:inline">Anúnciate</span>
               </button>
 
               <button
                 type="button"
-                onClick={() =>
-                  cambiarVista(vistaActiva === 'admin' ? 'en-vivo' : 'admin')
-                }
+                onClick={() => {
+                  if (session) {
+                    abrirMiCuenta('colores');
+                  } else {
+                    setAuthModalOpen(true);
+                  }
+                }}
                 title={
                   session
-                    ? 'Abrir Cabina de Administración'
-                    : 'Iniciar sesión (Google / Admin)'
+                    ? 'Mi Cuenta, colores y notificaciones'
+                    : 'Iniciar sesión o crear cuenta'
                 }
-                aria-label="Acceso administrador"
-                className={`inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 rounded-full border px-3 py-1.5 font-label text-label-sm active:scale-95 transition-all cursor-pointer ${
-                  vistaActiva === 'admin'
-                    ? 'bg-live-signal border-live-signal text-on-live-signal'
-                    : 'bg-light-primary-container/60 border-light-on-primary/25 text-light-on-primary hover:bg-light-on-primary/15'
-                }`}
+                aria-label={session ? 'Mi Cuenta' : 'Iniciar sesión'}
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 rounded-full border px-3 py-1.5 font-label text-label-sm active:scale-95 transition-all cursor-pointer bg-light-primary-container/60 border-light-on-primary/25 text-light-on-primary hover:bg-light-on-primary/15"
               >
-                {userAvatar ? (
-                  <img
-                    src={userAvatar}
-                    alt="Cuenta"
-                    referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover"
-                  />
+                {session ? (
+                  userAvatar ? (
+                    <img
+                      src={userAvatar}
+                      alt="Mi Cuenta"
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-full object-cover border border-white/50"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">
+                      {userInitial}
+                    </span>
+                  )
                 ) : (
                   <span
                     className="material-symbols-outlined"
-                    style={{ fontSize: '17px' }}
+                    style={{ fontSize: '18px' }}
                     aria-hidden="true"
                   >
-                    {session ? 'admin_panel_settings' : 'lock'}
+                    person
                   </span>
                 )}
                 <span className="hidden md:inline">
-                  {session ? 'Cabina' : 'Acceder'}
+                  {session ? 'Mi Cuenta' : 'Ingresar'}
                 </span>
               </button>
             </div>
@@ -593,26 +786,65 @@ export default function App() {
             </div>
           )}
 
-          {/* Reproductor Principal con Disco de Vinilo (Celular vertical / Web horizontal) */}
+          {/* Reproductor Principal con Disco de Vinilo (Pantalla completa centrada en celular y web) */}
           {vistaActiva === 'en-vivo' && (
-            <RadioHeroPlayer
-              isPlaying={isPlaying}
-              isLoading={isLoading}
-              volumePct={volumePct}
-              elapsedSeconds={elapsedSeconds}
-              errorMsg={errorMsg}
-              isLiveOnIcecast={isLiveOnIcecast}
-              listenersCount={liveInfo.listeners}
-              tituloPrograma={tituloProgramaMostrar}
-              horarioPrograma={bloqueActual.horario}
-              locutorPrograma={bloqueActual.locutor}
-              pushSuscrito={pushSuscrito}
-              onTogglePlay={togglePlayback}
-              onToggleMute={toggleMute}
-              onChangeVolume={changeVolumePct}
-              onActivarAlertas={handleActivarNotificaciones}
-              onIrACartelera={() => cambiarVista('cartelera')}
-            />
+            <>
+              <div
+                className={
+                  esHeroPantallaCompleta
+                    ? 'flex-1 flex items-center justify-center w-full py-2'
+                    : 'w-full'
+                }
+              >
+                <RadioHeroPlayer
+                  isPlaying={isPlaying}
+                  isLoading={isLoading}
+                  volumePct={volumePct}
+                  elapsedSeconds={elapsedSeconds}
+                  errorMsg={errorMsg}
+                  isLiveOnIcecast={isLiveOnIcecast}
+                  listenersCount={liveInfo.listeners}
+                  tituloPrograma={tituloProgramaMostrar}
+                  horarioPrograma={bloqueActual.horario}
+                  locutorPrograma={bloqueActual.locutor}
+                  pushSuscrito={pushSuscrito}
+                  minimizado={heroMinimizado}
+                  onToggleMinimizado={(val) => setHeroMinimizado(val)}
+                  onTogglePlay={togglePlayback}
+                  onToggleMute={toggleMute}
+                  onChangeVolume={changeVolumePct}
+                  onActivarAlertas={handleActivarNotificaciones}
+                  onIrACartelera={() => cambiarVista('cartelera')}
+                />
+              </div>
+
+              {esHeroPantallaCompleta && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById('vitrina-anuncios')
+                        ?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 px-4 py-2 font-label text-xs text-white/95 backdrop-blur-xs transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Ver anuncios y programación
+                      {anunciosVigentes.length > 0
+                        ? ` (${anunciosVigentes.length})`
+                        : ''}
+                    </span>
+                    <span
+                      className="material-symbols-outlined animate-bounce"
+                      style={{ fontSize: '18px' }}
+                    >
+                      keyboard_arrow_down
+                    </span>
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {/* Encabezado dedicado cuando el usuario entra a la vista aparte CARTELERA */}
@@ -705,6 +937,7 @@ export default function App() {
             >
               <AdminPanel
                 session={session}
+                esAdmin={esAdmin}
                 checkingAuth={checkingAuth}
                 programacion={programacion}
                 onProgramacionChanged={(nuevosBloques) =>
@@ -712,6 +945,8 @@ export default function App() {
                 }
                 onVolverPublico={() => cambiarVista('en-vivo')}
                 onAnunciosChanged={cargarAnunciosPublicos}
+                chatActivo={Boolean(chatConfig?.activo)}
+                onChatConfigChanged={(cfg) => setChatConfig(cfg)}
               />
             </Suspense>
           )}
@@ -719,7 +954,11 @@ export default function App() {
           {/* VISTA 1: EN VIVO (Solo 1 sección de anuncios en Carrusel Automático + Horarios de hoy) */}
           {vistaActiva === 'en-vivo' && (
             <>
-              <section aria-label="Anuncios en rotación" className="flex flex-col gap-4">
+              <section
+                id="vitrina-anuncios"
+                aria-label="Anuncios en rotación"
+                className="flex flex-col gap-4 scroll-mt-6"
+              >
                 {cargandoAnuncios ? (
                   <div className="flex flex-col items-center justify-center py-14 text-light-on-surface-variant">
                     <Loader2 className="h-8 w-8 animate-spin text-light-primary" />
@@ -1162,8 +1401,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mini-Reproductor Inferior Persistente (oculto dentro del Dashboard Admin) */}
-      {!esDashboardAdmin && (
+      {/* Mini-Reproductor Inferior Persistente (oculto en Admin y mientras el Hero full-screen está en portada) */}
+      {mostrarMiniPlayer && (
         <LivePlayerBar
           isPlaying={isPlaying}
           isLoading={isLoading}
@@ -1205,6 +1444,69 @@ export default function App() {
             open={installModalOpen}
             isIOS={isIOS}
             onClose={closeInstallModal}
+          />
+        </Suspense>
+      )}
+
+      {/* Modal Login / Registro de Usuario (Google + Correo) */}
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Panel Mi Cuenta (Colores, Notificaciones personalizadas, Saludos) */}
+      {cuentaDrawerOpen && (
+        <Suspense fallback={null}>
+          <MiCuentaDrawer
+            open={cuentaDrawerOpen}
+            onClose={() => setCuentaDrawerOpen(false)}
+            session={session}
+            perfil={perfilUsuario}
+            esAdmin={esAdmin}
+            temaActivo={temaActivo}
+            onCambiarTema={handleCambiarTema}
+            pushSuscrito={pushSuscrito}
+            pushLoading={pushLoading}
+            onActivarPush={handleActivarNotificaciones}
+            onCambiarPreferenciaPush={handleCambiarPreferenciaPush}
+            onAbrirSaludoYape={() => setSaludoYapeOpen(true)}
+            onAbrirLogin={() => setAuthModalOpen(true)}
+            onIrAdmin={() => cambiarVista('admin')}
+            onCerrarSesion={handleCerrarSesionPublico}
+            tabInicial={cuentaDrawerTab}
+          />
+        </Suspense>
+      )}
+
+      {/* Modal Saludos y Perifoneos con Yape + Cámara */}
+      {saludoYapeOpen && (
+        <Suspense fallback={null}>
+          <SaludoYapeModal
+            open={saludoYapeOpen}
+            onClose={() => setSaludoYapeOpen(false)}
+            session={session}
+            perfil={perfilUsuario}
+          />
+        </Suspense>
+      )}
+
+      {/* Chat en Vivo estilo YouTube Live (solo visible cuando el Admin lo activa) */}
+      {!esDashboardAdmin && chatConfig?.activo && (
+        <Suspense fallback={null}>
+          <ChatEnVivoWidget
+            chatConfig={chatConfig}
+            onConfigUpdate={(cfg) => setChatConfig(cfg)}
+            session={session}
+            perfil={perfilUsuario}
+            esAdmin={esAdmin}
+            onAbrirLogin={() => setAuthModalOpen(true)}
+            abiertoExterno={chatAbierto}
+            onCambiarAbierto={setChatAbierto}
+            hayMiniPlayerVisible={mostrarMiniPlayer}
           />
         </Suspense>
       )}

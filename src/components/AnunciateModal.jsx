@@ -1,14 +1,24 @@
-import { useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, Loader2, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { cargarTarifasPublicas, formatearResumenTarifa } from '../lib/tarifas';
 
 export default function AnunciateModal({ open, onClose }) {
   const [businessName, setBusinessName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const [tarifas, setTarifas] = useState([]);
+  const [tarifaElegida, setTarifaElegida] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    cargarTarifasPublicas(['anuncio', 'perifoneo']).then((lista) => {
+      setTarifas(lista);
+    });
+  }, [open]);
 
   if (!open) return null;
 
@@ -33,10 +43,19 @@ export default function AnunciateModal({ open, onClose }) {
 
     setEnviando(true);
     try {
+      const resumenPlan = tarifaElegida
+        ? `[Plan elegido: ${tarifaElegida.nombre} — S/ ${Number(
+            tarifaElegida.precio || 0
+          ).toFixed(2)} (${formatearResumenTarifa(tarifaElegida)})]`
+        : '';
+      const mensajeFinal = [resumenPlan, mensaje.trim()]
+        .filter(Boolean)
+        .join('\n');
+
       const { error } = await supabase.from('solicitudes_anuncio').insert({
         nombre_negocio: businessName.trim(),
         telefono: contactPhone.trim(),
-        mensaje: mensaje.trim() || null,
+        mensaje: mensajeFinal || null,
         estado: 'pendiente',
       });
 
@@ -104,6 +123,44 @@ export default function AnunciateModal({ open, onClose }) {
               <div className="flex items-start gap-2 rounded-sm border border-light-error/30 bg-light-error-container p-3 font-body text-body-md text-light-on-error-container">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {tarifas.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface">
+                  <Tag className="w-4 h-4 text-light-primary" />
+                  <span>Tarifario disponible (toca un plan opcionalmente)</span>
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {tarifas.map((t) => {
+                    const activo = tarifaElegida?.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTarifaElegida(activo ? null : t)}
+                        className={`text-left p-3 rounded-sm border transition-all cursor-pointer ${
+                          activo
+                            ? 'border-light-primary bg-light-surface-variant/60 ring-1 ring-light-primary'
+                            : 'border-light-outline-variant bg-light-surface hover:bg-light-surface-container-low'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-label text-label-sm text-light-on-surface truncate">
+                            {t.nombre}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-light-primary shrink-0">
+                            S/ {Number(t.precio || 0).toFixed(2)}
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-light-on-surface-variant mt-0.5">
+                          {formatearResumenTarifa(t)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
