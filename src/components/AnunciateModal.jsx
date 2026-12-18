@@ -1,35 +1,57 @@
 import { useState } from 'react';
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 
 export default function AnunciateModal({ open, onClose }) {
   const [businessName, setBusinessName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   if (!open) return null;
 
   const handleClose = () => {
+    if (enviando) return;
     setSubmitted(false);
+    setErrorMsg('');
     setBusinessName('');
     setContactPhone('');
+    setMensaje('');
     onClose();
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    setErrorMsg('');
 
-    // Si se configuró VITE_STATION_WHATSAPP en .env, abre también WhatsApp directo con la cabina
-    const stationWa = import.meta.env.VITE_STATION_WHATSAPP;
-    if (stationWa) {
-      const cleanStation = String(stationWa).replace(/\D/g, '');
-      if (cleanStation) {
-        const msg = `Hola Radioparlantes el Ribereño, soy de "${businessName}" (${contactPhone}) y deseo información para anunciar en la radio y web.`;
-        window.open(
-          `https://wa.me/${cleanStation}?text=${encodeURIComponent(msg)}`,
-          '_blank',
-          'noopener,noreferrer'
-        );
+    if (!businessName.trim() || !contactPhone.trim()) {
+      setErrorMsg('Ingresa el nombre de tu negocio y tu teléfono o WhatsApp.');
+      return;
+    }
+
+    setEnviando(true);
+    try {
+      const { error } = await supabase.from('solicitudes_anuncio').insert({
+        nombre_negocio: businessName.trim(),
+        telefono: contactPhone.trim(),
+        mensaje: mensaje.trim() || null,
+        estado: 'pendiente',
+      });
+
+      if (error) {
+        throw error;
       }
+
+      setSubmitted(true);
+    } catch (err) {
+      setErrorMsg(
+        err?.message ||
+          'No se pudo registrar tu solicitud en este momento. Intenta nuevamente.'
+      );
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -78,12 +100,19 @@ export default function AnunciateModal({ open, onClose }) {
             onSubmit={handleSubmit}
             className="flex flex-col gap-gutter-md"
           >
+            {errorMsg && (
+              <div className="flex items-start gap-2 rounded-sm border border-light-error/30 bg-light-error-container p-3 font-body text-body-md text-light-on-error-container">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             <div className="flex flex-col gap-gutter-xs">
               <label
                 htmlFor="business-name"
                 className="font-label text-label-lg text-light-on-surface"
               >
-                Nombre del negocio o marca
+                Nombre del negocio o marca *
               </label>
               <input
                 id="business-name"
@@ -101,7 +130,7 @@ export default function AnunciateModal({ open, onClose }) {
                 htmlFor="contact-phone"
                 className="font-label text-label-lg text-light-on-surface"
               >
-                Teléfono o WhatsApp
+                Teléfono o WhatsApp *
               </label>
               <input
                 id="contact-phone"
@@ -114,28 +143,51 @@ export default function AnunciateModal({ open, onClose }) {
               />
             </div>
 
+            <div className="flex flex-col gap-gutter-xs">
+              <label
+                htmlFor="ad-details"
+                className="font-label text-label-lg text-light-on-surface"
+              >
+                ¿Qué deseas anunciar? (opcional)
+              </label>
+              <textarea
+                id="ad-details"
+                rows={3}
+                value={mensaje}
+                onChange={(e) => setMensaje(e.target.value)}
+                placeholder="Ej. Banner web y cuña de perifoneo por 7 días para promoción de fin de semana..."
+                className="w-full rounded-sm border border-light-outline-variant bg-light-surface text-light-on-surface px-gutter-md py-2.5 font-body text-base sm:text-body-md focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary"
+              />
+            </div>
+
             <div className="flex items-center justify-end gap-gutter-sm pt-gutter-sm">
               <button
                 type="button"
                 onClick={handleClose}
+                disabled={enviando}
                 className="px-gutter-lg py-2.5 rounded-full bg-light-surface-container-low text-light-on-surface font-label text-label-lg hover:bg-light-surface-container transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors cursor-pointer"
+                disabled={enviando}
+                className="inline-flex items-center gap-2 px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors disabled:opacity-60 cursor-pointer"
               >
-                Enviar solicitud
+                {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
+                {enviando ? 'Enviando...' : 'Enviar solicitud'}
               </button>
             </div>
           </form>
         ) : (
           <div className="flex flex-col gap-gutter-md">
-            <div className="p-gutter-md rounded-sm bg-light-secondary-container text-light-on-secondary-container font-body text-body-md">
-              Solicitud registrada para <strong>{businessName}</strong>.
-              Acércate a cabina o nuestro equipo comercial se comunicará al{' '}
-              <strong>{contactPhone}</strong> hoy mismo.
+            <div className="flex items-start gap-2.5 p-gutter-md rounded-sm border border-emerald-300 bg-emerald-50 text-emerald-900 font-body text-body-md">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
+              <span>
+                ¡Solicitud enviada con éxito para{' '}
+                <strong>{businessName}</strong>! Nuestro equipo de cabina se
+                comunicará al <strong>{contactPhone}</strong> muy pronto.
+              </span>
             </div>
             <div className="flex justify-end">
               <button

@@ -7,6 +7,7 @@ import {
   Clock,
   DollarSign,
   Image,
+  Inbox,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -29,6 +30,7 @@ import { formatearEstadoVigencia } from '../utils/tiempoVigencia';
 import { resolverProgramaActual } from '../lib/programacion';
 import ProgramacionAdminEditor from './ProgramacionAdminEditor';
 import CunaAudioPlayer from './CunaAudioPlayer';
+import SolicitudesAdminView from './SolicitudesAdminView';
 import TextoEstilizado from '../utils/textoEstilizado';
 
 const FORM_INICIAL = {
@@ -305,9 +307,25 @@ export default function AdminPanel({
   const [formFeedback, setFormFeedback] = useState(null);
 
   const [anunciosAdmin, setAnunciosAdmin] = useState([]);
+  const [solicitudesAdmin, setSolicitudesAdmin] = useState([]);
+  const [cargandoSolicitudes, setCargandoSolicitudes] = useState(false);
+  const [procesandoSolicitudId, setProcesandoSolicitudId] = useState(null);
   const [ahoraMs, setAhoraMs] = useState(() => Date.now());
   const [cargandoLista, setCargandoLista] = useState(false);
   const [eliminandoId, setEliminandoId] = useState(null);
+
+  const cargarSolicitudesAdmin = useCallback(async () => {
+    setCargandoSolicitudes(true);
+    const { data, error } = await supabase
+      .from('solicitudes_anuncio')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      setSolicitudesAdmin(data);
+    }
+    setCargandoSolicitudes(false);
+  }, []);
 
   const cargarAnunciosAdmin = useCallback(async () => {
     setCargandoLista(true);
@@ -327,9 +345,51 @@ export default function AdminPanel({
     if (!session) return undefined;
     const id = window.setTimeout(() => {
       cargarAnunciosAdmin();
+      cargarSolicitudesAdmin();
     }, 0);
     return () => window.clearTimeout(id);
-  }, [session, cargarAnunciosAdmin]);
+  }, [session, cargarAnunciosAdmin, cargarSolicitudesAdmin]);
+
+  const handleToggleEstadoSolicitud = async (item, nuevoEstado) => {
+    setProcesandoSolicitudId(item.id);
+    const { error } = await supabase
+      .from('solicitudes_anuncio')
+      .update({ estado: nuevoEstado })
+      .eq('id', item.id);
+
+    if (!error) {
+      setSolicitudesAdmin((prev) =>
+        prev.map((s) =>
+          s.id === item.id ? { ...s, estado: nuevoEstado } : s
+        )
+      );
+    } else {
+      window.alert(`No se pudo actualizar el estado: ${error.message}`);
+    }
+    setProcesandoSolicitudId(null);
+  };
+
+  const handleEliminarSolicitud = async (item) => {
+    if (
+      !window.confirm(
+        `¿Eliminar la solicitud de "${item.nombre_negocio}"?`
+      )
+    ) {
+      return;
+    }
+    setProcesandoSolicitudId(item.id);
+    const { error } = await supabase
+      .from('solicitudes_anuncio')
+      .delete()
+      .eq('id', item.id);
+
+    if (!error) {
+      setSolicitudesAdmin((prev) => prev.filter((s) => s.id !== item.id));
+    } else {
+      window.alert(`No se pudo eliminar la solicitud: ${error.message}`);
+    }
+    setProcesandoSolicitudId(null);
+  };
 
   const handleGoogleLogin = async () => {
     setLoginError('');
@@ -761,6 +821,10 @@ export default function AdminPanel({
   const avatarUrl = session.user?.user_metadata?.avatar_url;
   const fullName = session.user?.user_metadata?.full_name || 'Administrador';
 
+  const solicitudesPendientesCount = solicitudesAdmin.filter(
+    (s) => s.estado !== 'atendida'
+  ).length;
+
   const navItems = [
     {
       id: 'resumen',
@@ -773,6 +837,12 @@ export default function AdminPanel({
       label: 'Anuncios',
       icon: Megaphone,
       badge: anunciosVigentes.length,
+    },
+    {
+      id: 'solicitudes',
+      label: 'Solicitudes',
+      icon: Inbox,
+      badge: solicitudesPendientesCount,
     },
     {
       id: 'push',
@@ -796,6 +866,10 @@ export default function AdminPanel({
     anuncios: {
       titulo: 'Gestión de Anuncios',
       subtitulo: 'Registra pautas por horas o días y administra los avisos vigentes.',
+    },
+    solicitudes: {
+      titulo: 'Solicitudes de Anunciantes',
+      subtitulo: 'Interesados que pidieron espacio publicitario desde la web.',
     },
     push: {
       titulo: 'Alertas Web Push',
@@ -2001,6 +2075,20 @@ export default function AdminPanel({
             <ProgramacionAdminEditor
               programacionInicial={programacion}
               onProgramacionUpdated={onProgramacionChanged}
+            />
+          )}
+
+          {/* ===================================================
+              SECCIÓN 5: SOLICITUDES DE ANUNCIANTES
+             =================================================== */}
+          {seccion === 'solicitudes' && (
+            <SolicitudesAdminView
+              solicitudes={solicitudesAdmin}
+              cargando={cargandoSolicitudes}
+              procesandoId={procesandoSolicitudId}
+              onRefresh={cargarSolicitudesAdmin}
+              onToggleEstado={handleToggleEstadoSolicitud}
+              onEliminar={handleEliminarSolicitud}
             />
           )}
         </div>
