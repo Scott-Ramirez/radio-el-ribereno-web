@@ -8,30 +8,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { iniciarSesionConGoogle, supabase } from '../lib/supabase';
-
-function GoogleLogoSvg() {
-  return (
-    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-      />
-    </svg>
-  );
-}
+import { supabase } from '../lib/supabase';
+import GoogleSignInButton from './GoogleSignInButton';
 
 export default function AuthModal({ open, onClose }) {
   const [modo, setModo] = useState('login'); // 'login' | 'registro'
@@ -39,7 +17,6 @@ export default function AuthModal({ open, onClose }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
-  const [googleCargando, setGoogleCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
 
@@ -48,20 +25,6 @@ export default function AuthModal({ open, onClose }) {
   const limpiarMensajes = () => {
     setErrorMsg('');
     setOkMsg('');
-  };
-
-  const handleGoogle = async () => {
-    limpiarMensajes();
-    setGoogleCargando(true);
-    try {
-      await iniciarSesionConGoogle({ volverAAdmin: false });
-    } catch (err) {
-      setErrorMsg(
-        err?.message ||
-          'No se pudo iniciar sesión con Google. Verifica la configuración.'
-      );
-      setGoogleCargando(false);
-    }
   };
 
   const handleSubmit = async (e) => {
@@ -183,20 +146,13 @@ export default function AuthModal({ open, onClose }) {
           </div>
         </div>
 
-        {/* Botón Google */}
-        <button
-          type="button"
-          onClick={handleGoogle}
-          disabled={googleCargando || cargando}
-          className="w-full inline-flex items-center justify-center gap-3 px-4 py-3 rounded-full bg-light-surface-container-lowest hover:bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-lg transition-colors cursor-pointer disabled:opacity-60"
-        >
-          {googleCargando ? (
-            <Loader2 className="w-5 h-5 animate-spin text-light-primary" />
-          ) : (
-            <GoogleLogoSvg />
-          )}
-          <span>Continuar con Google</span>
-        </button>
+        {/* Botón Google (directo sin mostrar supabase.co si VITE_GOOGLE_CLIENT_ID está definido) */}
+        <GoogleSignInButton
+          volverAAdmin={false}
+          disabled={cargando}
+          onSuccess={() => onClose()}
+          onError={(msg) => setErrorMsg(msg)}
+        />
 
         {/* Separador */}
         <div className="flex items-center gap-3">
@@ -318,7 +274,7 @@ export default function AuthModal({ open, onClose }) {
 
           <button
             type="submit"
-            disabled={cargando || googleCargando}
+            disabled={cargando}
             className="mt-1 w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg transition-colors cursor-pointer disabled:opacity-60"
           >
             {cargando && <Loader2 className="w-4 h-4 animate-spin" />}

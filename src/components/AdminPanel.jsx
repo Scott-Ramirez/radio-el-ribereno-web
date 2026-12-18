@@ -27,7 +27,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { iniciarSesionConGoogle, supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
+import GoogleSignInButton from './GoogleSignInButton';
 import { CATEGORIAS_ANUNCIO } from '../constants/categorias';
 import { formatearEstadoVigencia } from '../utils/tiempoVigencia';
 import { resolverProgramaActual } from '../lib/programacion';
@@ -92,29 +93,6 @@ const PLANTILLAS_PUSH = [
   },
 ];
 
-function GoogleLogoSvg() {
-  return (
-    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29a11.99 11.99 0 0 0 0 10.76l3.98-3.09z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-      />
-    </svg>
-  );
-}
-
 function sanitizarNombreArchivo(nombre) {
   return nombre
     .normalize('NFD')
@@ -176,7 +154,6 @@ export default function AdminPanel({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
   // Estado Notificación Push En Vivo / Anuncios / Novedades
@@ -408,20 +385,6 @@ export default function AdminPanel({
       window.alert(`No se pudo eliminar la solicitud: ${error.message}`);
     }
     setProcesandoSolicitudId(null);
-  };
-
-  const handleGoogleLogin = async () => {
-    setLoginError('');
-    setGoogleLoading(true);
-    try {
-      await iniciarSesionConGoogle({ volverAAdmin: true });
-    } catch (err) {
-      setLoginError(
-        err?.message ||
-          'No se pudo iniciar sesión con Google. Verifica que el proveedor Google esté activo en Supabase Auth.'
-      );
-      setGoogleLoading(false);
-    }
   };
 
   const handleLogin = async (e) => {
@@ -745,19 +708,11 @@ export default function AdminPanel({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={googleLoading || loginLoading}
-            className="w-full inline-flex items-center justify-center gap-3 rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-gutter-lg py-3 font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low transition-colors disabled:opacity-60 cursor-pointer shadow-2xs"
-          >
-            {googleLoading ? (
-              <Loader2 className="h-5 w-5 animate-spin text-light-primary" />
-            ) : (
-              <GoogleLogoSvg />
-            )}
-            <span>Continuar con Google</span>
-          </button>
+          <GoogleSignInButton
+            volverAAdmin={true}
+            disabled={loginLoading}
+            onError={(msg) => setLoginError(msg)}
+          />
 
           <div className="relative flex items-center py-1">
             <div className="flex-grow border-t border-light-outline-variant" />
@@ -800,7 +755,7 @@ export default function AdminPanel({
 
             <button
               type="submit"
-              disabled={loginLoading || googleLoading}
+              disabled={loginLoading}
               className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-light-primary px-gutter-lg py-3 font-label text-label-lg text-light-on-primary hover:bg-light-primary-container transition-colors disabled:opacity-60 cursor-pointer"
             >
               {loginLoading ? (
