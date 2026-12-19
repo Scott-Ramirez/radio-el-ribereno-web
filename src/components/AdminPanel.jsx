@@ -38,6 +38,7 @@ import SolicitudesAdminView from './SolicitudesAdminView';
 import YapeAdminView from './YapeAdminView';
 import ChatAdminView from './ChatAdminView';
 import TarifasAdminView from './TarifasAdminView';
+import LanzamientoAdminCard from './LanzamientoAdminCard';
 import TextoEstilizado from '../utils/textoEstilizado';
 
 const FORM_INICIAL = {
@@ -145,6 +146,8 @@ export default function AdminPanel({
   onAnunciosChanged,
   chatActivo = false,
   onChatConfigChanged,
+  lanzamientoConfig,
+  onLanzamientoChanged,
 }) {
   // Navegación del Sidebar (Dashboard Admin)
   const [seccion, setSeccion] = useState('resumen'); // 'resumen' | 'anuncios' | 'push' | 'programacion'
@@ -1110,6 +1113,13 @@ export default function AdminPanel({
              =================================================== */}
           {seccion === 'resumen' && (
             <>
+              {lanzamientoConfig && (
+                <LanzamientoAdminCard
+                  config={lanzamientoConfig}
+                  onConfigUpdated={onLanzamientoChanged}
+                />
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-4">
                   <div className="flex items-center justify-between">

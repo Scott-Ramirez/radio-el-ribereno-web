@@ -18,6 +18,12 @@ import {
   suscribirChatRealtime,
 } from './lib/chatVivo';
 import {
+  cargarConfigLanzamiento,
+  LANZAMIENTO_DEFAULT,
+} from './lib/lanzamiento';
+import PreLanzamientoScreen from './components/PreLanzamientoScreen';
+import CabinaLoginView from './components/CabinaLoginView';
+import {
   cargarProgramacionRadio,
   estaBloqueEnEmision,
   formatearDiasBloque,
@@ -50,6 +56,7 @@ const ICECAST_STATUS_URL = import.meta.env.VITE_ICECAST_STATUS_URL;
 function resolverVistaDesdeHash() {
   const hash = window.location.hash;
   if (hash === '#admin') return 'admin';
+  if (hash === '#cabina-login') return 'cabina-login';
   if (hash === '#cartelera' || hash === '#anuncios') return 'cartelera';
   if (hash === '#programacion' || hash === '#perifoneo') return 'programacion';
   return 'en-vivo';
@@ -96,6 +103,8 @@ export default function App() {
   const [saludoYapeOpen, setSaludoYapeOpen] = useState(false);
   const [chatConfig, setChatConfig] = useState(CHAT_CONFIG_DEFAULT);
   const [chatAbierto, setChatAbierto] = useState(false);
+  const [lanzamientoConfig, setLanzamientoConfig] =
+    useState(LANZAMIENTO_DEFAULT);
   const [lightboxAnuncio, setLightboxAnuncio] = useState(null);
   const [ocultarBannerInstalar, setOcultarBannerInstalar] = useState(false);
   const [heroMinimizado, setHeroMinimizado] = useState(false);
@@ -183,6 +192,9 @@ export default function App() {
   useEffect(() => {
     cargarProgramacionRadio().then((bloques) => {
       setProgramacion(bloques);
+    });
+    cargarConfigLanzamiento().then((cfg) => {
+      setLanzamientoConfig(cfg);
     });
   }, []);
 
@@ -493,13 +505,58 @@ export default function App() {
     .charAt(0)
     .toUpperCase();
   const esAdmin = esUsuarioAdmin(session, perfilUsuario);
-  const esDashboardAdmin = vistaActiva === 'admin' && Boolean(session) && esAdmin;
+  const mostrarLoginCabina = vistaActiva === 'cabina-login' && !esAdmin;
+  const mostrarBloqueoPreLanzamiento =
+    Boolean(lanzamientoConfig?.bloqueado) &&
+    !esAdmin &&
+    vistaActiva !== 'admin' &&
+    vistaActiva !== 'cabina-login';
+  const esDashboardAdmin =
+    (vistaActiva === 'admin' || vistaActiva === 'cabina-login') &&
+    Boolean(session) &&
+    esAdmin;
   const esHeroPantallaCompleta = vistaActiva === 'en-vivo' && !heroMinimizado;
   const mostrarMiniPlayer =
-    !esDashboardAdmin && (!esHeroPantallaCompleta || pasoHeroScroll);
+    !esDashboardAdmin &&
+    !mostrarBloqueoPreLanzamiento &&
+    !mostrarLoginCabina &&
+    (!esHeroPantallaCompleta || pasoHeroScroll);
+
+  if (mostrarLoginCabina) {
+    return (
+      <CabinaLoginView
+        onLoginSuccess={() => cambiarVista('admin')}
+        onVolver={() => cambiarVista('en-vivo')}
+      />
+    );
+  }
+
+  if (mostrarBloqueoPreLanzamiento) {
+    return (
+      <PreLanzamientoScreen
+        config={lanzamientoConfig}
+        onIrACabina={() => cambiarVista('cabina-login')}
+      />
+    );
+  }
 
   return (
     <div className="bg-light-background text-light-on-surface font-body min-h-dvh flex flex-col">
+      {/* Aviso superior visible solo para Admin cuando el modo Pre-Lanzamiento está activo */}
+      {!esDashboardAdmin && esAdmin && lanzamientoConfig?.bloqueado && (
+        <div className="w-full bg-amber-400 text-amber-950 px-4 py-2 text-center text-xs sm:text-sm font-label flex flex-wrap items-center justify-center gap-2 z-50">
+          <span>
+            🔒 Modo Pre-Lanzamiento ACTIVO (solo tú puedes ver la web).
+          </span>
+          <button
+            type="button"
+            onClick={() => cambiarVista('admin')}
+            className="underline font-bold cursor-pointer hover:opacity-80"
+          >
+            Ir a Cabina para desactivarlo
+          </button>
+        </div>
+      )}
       {/* Elemento de audio único para el stream Icecast2 */}
       <audio
         ref={audioRef}
@@ -927,7 +984,8 @@ export default function App() {
           }
         >
           {/* VISTA ADMIN (carga diferida para optimizar bundle público) */}
-          {vistaActiva === 'admin' && (
+          {(vistaActiva === 'admin' ||
+            (vistaActiva === 'cabina-login' && esAdmin)) && (
             <Suspense
               fallback={
                 <div className="flex min-h-[45vh] items-center justify-center">
@@ -947,6 +1005,8 @@ export default function App() {
                 onAnunciosChanged={cargarAnunciosPublicos}
                 chatActivo={Boolean(chatConfig?.activo)}
                 onChatConfigChanged={(cfg) => setChatConfig(cfg)}
+                lanzamientoConfig={lanzamientoConfig}
+                onLanzamientoChanged={(cfg) => setLanzamientoConfig(cfg)}
               />
             </Suspense>
           )}
